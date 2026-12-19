@@ -16,26 +16,73 @@ runs two checks in parallel on pull requests, pushes to `main` and manual runs.
   validates the module with the locked provider and runs TFLint recursively.
   Backend access and Google Cloud credentials are unnecessary.
 
-Only manual runs proceed to the six deployment stages after both checks pass.
-Those stages still print placeholders and make no changes to Google Cloud.
+The YAML job also tests manifest discovery and dry-run failure handling with
+a mocked `kubectl`. Only manual runs proceed to Google Cloud after both checks
+pass. Pushes and pull requests never provision or deploy.
 
-To reproduce the checks locally, run the following from the repository root
+To reproduce the lint checks locally, run the following from the repository root
 with Go, pipx, Terraform 1.17.3 and TFLint 0.66.0 installed.
 
 ```bash
 shopt -s nullglob
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.{yml,yaml}
-pipx run --spec yamllint==1.38.0 yamllint --strict .github/workflows kubernetes-policies
+pipx run --spec yamllint==1.38.0 yamllint --strict .github/workflows kubernetes-policies tests/kubernetes-policies
 cd kubernetes-cluster
 terraform fmt -check -diff -recursive
 terraform fmt -check -diff - < terraform.tfvars.example
+terraform fmt -check -diff - < backend.tf.example
 terraform init -backend=false -input=false -lockfile=readonly
 terraform validate
 tflint --init
 tflint --recursive
 ```
 
-## 1. Provision the cluster
+## Manual GitHub Actions deployment
+
+In **Actions**, select **Kubernetes lint and deployment** and **Run workflow**
+on `main`. This creates or updates billable infrastructure and applies policies
+without a second approval. Review the cluster settings below before dispatch.
+
+Configure these repository variables first.
+
+| Variable | Value |
+| --- | --- |
+| `GCP_PROJECT_ID` | Target Google Cloud project ID |
+| `GKE_REGION` | Regional location, such as `europe-west2` |
+| `GKE_CLUSTER_NAME` | Cluster name, such as `sre-cluster` |
+| `TF_STATE_BUCKET` | Existing private GCS bucket name without `gs://` |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full Workload Identity Federation provider resource name |
+| `GCP_TERRAFORM_SERVICE_ACCOUNT` | Provisioner service account email |
+| `GCP_POLICY_SERVICE_ACCOUNT` | Policy deployer service account email |
+
+Restrict federation to this repository and its trusted deployment branch.
+Allow the workflow to impersonate each account. Grant the provisioner access
+to state objects and the permissions listed below. The deployer needs GKE
+access, permission to check readiness and list and watch nodes, and rights
+to apply the objects in the manifests.
+
+The workflow stops before provisioning if all manifests are empty. Terraform
+uses the module defaults for the node pool and stores state under
+`gke/<project-id>/<cluster-name>` in the bucket. It rejects plans containing
+deletions or replacements. Keep the same bucket and prefix for retries.
+If policy deployment fails, the cluster remains running and can incur charges.
+Fix the manifests or prerequisites and rerun the workflow.
+
+After a successful apply, a fresh job connects to the cluster identified by
+the Terraform outputs. It checks the API and primary nodes, then runs a
+server-side dry run of all non-empty `.yaml` files anywhere under
+[`kubernetes-policies/`](../kubernetes-policies/), including monitoring.
+Only if the whole dry run succeeds does it apply the same files. The apply
+itself can partially succeed. Removing a file does not delete its resources.
+
+Use Kubernetes manifests supported by the target cluster. Any required
+controllers, custom resource definitions and namespaces must already exist
+at dry-run time. This workflow does not install a policy engine or test
+admission on live workloads. Keep test fixtures in
+[`tests/kubernetes-policies/`](../tests/kubernetes-policies/) outside the
+deployment tree.
+
+## 1. Provision the cluster locally
 
 Use Terraform 1.7 or newer and a billing-enabled Google Cloud project. Enable
 the Kubernetes Engine, Compute Engine, IAM and Cloud Resource Manager APIs.
@@ -80,7 +127,7 @@ The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
 
-## 2. Connect and deploy policies
+## 2. Connect and deploy policies locally
 
 Start this stage only after a successful apply. Install the Google Cloud CLI,
 `gke-gcloud-auth-plugin` and `kubectl`. Authenticate the policy deployer with
@@ -100,26 +147,28 @@ kubectl get --raw=/readyz &&
 kubectl wait --for=condition=Ready nodes -l cloud.google.com/gke-nodepool=primary --timeout=5m
 ```
 
-Stop if the readiness check fails. The current YAML files are placeholders.
-Before enabling a policy deployment job, complete these checks.
+Stop if the readiness check fails. From the repository root, run
+`python3 .github/scripts/apply_policies.py --check-only` to check for
+non-empty manifests without contacting the cluster. Verify your current
+Kubernetes context, then omit `--check-only` to dry-run and apply.
 
-1. Choose the admission mechanism. Native
-   [ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
-   rules need bindings. For a controller such as Kyverno, install its CRDs and
-   wait for the controller to become ready first. Checking whether a separate
-   PodDisruptionBudget selects a workload needs a cross-resource check.
-2. Target application namespaces. Test missing CPU and memory requests with
-   fixtures that omit both requests and limits. Also test limits alone, since
-   Kubernetes can copy a limit into a missing request.
-3. Render only `resources/`, `reliability/` and `supply-chain/` under
-   `../kubernetes-policies/`. Fail on empty output or missing expected rules.
-   Run a server-side dry run, then apply to a test namespace or scope the
-   policy bindings to it. Verify admission with compliant and non-compliant
-   fixtures before expanding enforcement. Never include `tests/` in a rollout.
-4. Deploy `monitoring/` separately once the alert format and its supporting
-   controller or monitoring service are available.
+Scope admission rules to application namespaces and test with compliant and
+non-compliant workloads before expanding enforcement. Native
+[ValidatingAdmissionPolicy](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+rules need bindings. When testing missing CPU and memory requests, also
+test limits alone, since Kubernetes can copy a limit into a missing request.
 
 ## Teardown
 
-Remove policy resources and workloads first. Set `deletion_protection = false`
-in `terraform.tfvars` and apply that change before running `terraform destroy`.
+Remove policy resources and workloads first. For a cluster created by the
+workflow, copy `backend.tf.example` to `backend.tf` in a clean checkout, then
+initialise the same state before making changes.
+
+```sh
+terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
+  -backend-config="prefix=gke/$GCP_PROJECT_ID/$GKE_CLUSTER_NAME"
+```
+
+Use matching project, region and cluster name values in `terraform.tfvars`.
+Set `deletion_protection = false` and apply that change before running
+`terraform destroy`.
