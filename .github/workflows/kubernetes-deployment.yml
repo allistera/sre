@@ -72,6 +72,8 @@ jobs:
         run: |
           tflint --init
           tflint --recursive
+      - name: Test cluster plans with a mock Google provider
+        run: terraform test
 
   provision-cluster:
     name: 1. Provision GKE Standard
