@@ -1,0 +1,111 @@
+---
+name: Kubernetes lint and deployment
+
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  lint-yaml:
+    name: Lint workflows and policy YAML
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check GitHub Actions syntax and dependencies
+        run: |
+          shopt -s nullglob
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
+            .github/workflows/*.{yml,yaml}
+      - name: Lint workflow, policy, alert and test YAML
+        run: |
+          pipx run --spec yamllint==1.38.0 yamllint --strict \
+            .github/workflows kubernetes-policies
+
+  lint-terraform:
+    name: Lint and validate Terraform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: kubernetes-cluster
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # hashicorp/setup-terraform v4.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      # terraform-linters/setup-tflint v6.3.2
+      - uses: >-
+          terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337
+        with:
+          tflint_version: v0.66.0
+      - name: Check Terraform and example formatting
+        run: |
+          terraform fmt -check -diff -recursive
+          terraform fmt -check -diff - < terraform.tfvars.example
+      - name: Validate Terraform with locked providers
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+      - name: Run TFLint
+        run: |
+          tflint --init
+          tflint --recursive
+
+  provision-cluster:
+    name: 1. Provision GKE Standard
+    needs: [lint-yaml, lint-terraform]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for Terraform plan and apply"
+
+  verify-cluster:
+    name: 2. Connect and verify cluster readiness
+    needs: provision-cluster
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for authentication and readiness checks"
+
+  install-policy-engine:
+    name: 3. Install the policy engine
+    needs: verify-cluster
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for policy engine installation and readiness"
+
+  deploy-policies:
+    name: 4. Deploy admission policies
+    needs: install-policy-engine
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for resource, reliability and supply chain rules"
+
+  test-policies:
+    name: 5. Verify policy enforcement
+    needs: deploy-policies
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for compliant and non-compliant workload tests"
+
+  deploy-monitoring:
+    name: 6. Deploy monitoring and alerts
+    needs: test-policies
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder for production readiness alerts"

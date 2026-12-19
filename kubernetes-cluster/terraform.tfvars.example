@@ -1,0 +1,5 @@
+project_id     = "your-project-id"
+region         = "europe-west2"
+cluster_name   = "sre-cluster"
+machine_type   = "e2-standard-2"
+nodes_per_zone = 1
