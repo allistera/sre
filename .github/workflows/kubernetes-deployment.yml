@@ -22,7 +22,8 @@ jobs:
       contents: read
     steps:
       # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Check GitHub Actions syntax and dependencies
@@ -46,13 +47,10 @@ jobs:
       run:
         working-directory: kubernetes-cluster
     steps:
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
+      - *checkout
       # hashicorp/setup-terraform v4.0.1
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+      - &setup-terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
@@ -96,10 +94,7 @@ jobs:
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER_NAME }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
     steps:
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
       - name: Check manifests and service accounts before provisioning
         working-directory: .
         env:
@@ -109,11 +104,7 @@ jobs:
           python3 .github/scripts/apply_policies.py --check-only
           : "${PROVISIONER:?Set GCP_TERRAFORM_SERVICE_ACCOUNT}"
           : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
-      # hashicorp/setup-terraform v4.0.1
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
-        with:
-          terraform_version: 1.17.3
-          terraform_wrapper: false
+      - *setup-terraform
       # google-github-actions/auth v3.1.0
       - uses: >-
           google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
@@ -155,10 +146,7 @@ jobs:
       REGION: ${{ needs.provision-cluster.outputs.location }}
       CLUSTER_NAME: ${{ needs.provision-cluster.outputs.cluster_name }}
     steps:
-      # actions/checkout v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
+      - *checkout
       # google-github-actions/auth v3.1.0
       - uses: >-
           google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
