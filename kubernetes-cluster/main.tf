@@ -1,15 +1,3 @@
-resource "google_service_account" "nodes" {
-  project      = var.project_id
-  account_id   = "${var.cluster_name}-node"
-  display_name = "GKE nodes for ${var.cluster_name}"
-}
-
-resource "google_project_iam_member" "nodes" {
-  project = var.project_id
-  role    = "roles/container.defaultNodeServiceAccount"
-  member  = "serviceAccount:${google_service_account.nodes.email}"
-}
-
 resource "google_container_cluster" "this" {
   project             = var.project_id
   name                = var.cluster_name
@@ -50,7 +38,7 @@ resource "google_container_cluster" "this" {
     workload_pool = "${var.project_id}.svc.id.goog"
   }
 
-  depends_on = [google_project_iam_member.nodes, google_compute_router_nat.this]
+  depends_on = [google_compute_router_nat.this]
 }
 
 resource "google_container_node_pool" "primary" {
@@ -67,7 +55,7 @@ resource "google_container_node_pool" "primary" {
 
   node_config {
     machine_type    = var.machine_type
-    service_account = google_service_account.nodes.email
+    service_account = var.node_service_account
     oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
 
     workload_metadata_config {

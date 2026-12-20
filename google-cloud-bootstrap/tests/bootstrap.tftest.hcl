@@ -1,0 +1,76 @@
+mock_provider "google" {
+  mock_resource "google_iam_workload_identity_pool" {
+    defaults = {
+      name = "projects/123456789/locations/global/workloadIdentityPools/sre-github"
+    }
+  }
+}
+
+variables {
+  project_id = "example-sre-project"
+}
+
+run "private_state" {
+  command = plan
+
+  assert {
+    condition = (
+      google_storage_bucket.state.public_access_prevention == "enforced" &&
+      google_storage_bucket.state.uniform_bucket_level_access &&
+      google_storage_bucket.state.versioning[0].enabled &&
+      !google_storage_bucket.state.force_destroy &&
+      google_storage_bucket.state.deletion_policy == "PREVENT"
+    )
+    error_message = "The state bucket must be private, protected and versioned."
+  }
+
+  assert {
+    condition = (
+      google_storage_bucket_iam_member.state["terraform-plan"].role == "roles/storage.objectViewer" &&
+      google_storage_bucket_iam_member.state["terraform-apply"].role == "roles/storage.objectAdmin" &&
+      endswith(google_storage_bucket_iam_member.lock.condition[0].expression, "/gke/example-sre-project/sre-cluster/default.tflock'")
+    )
+    error_message = "Plan may write only the default workspace lock."
+  }
+}
+
+run "isolated_identities" {
+  command = apply
+
+  assert {
+    condition = (
+      length(google_service_account_iam_member.federation) == 3 &&
+      alltrue([for name, binding in google_service_account_iam_member.federation :
+        binding.role == "roles/iam.workloadIdentityUser" &&
+        binding.service_account_id == google_service_account.github[name].name &&
+        binding.member == "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/sre-github/attribute.environment/${name}"
+      ])
+    )
+    error_message = "Each GitHub environment must map to its own service account."
+  }
+
+  assert {
+    condition = (
+      google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.environment"] == "assertion.environment" &&
+      alltrue([for restriction in [
+        "assertion.repository_owner_id == '80728'",
+        "assertion.repository_id == '1503518526'",
+        "assertion.ref == 'refs/heads/main'",
+        "kubernetes-deployment.yml@refs/heads/main",
+        "assertion.event_name == 'schedule' && assertion.environment == 'terraform-plan'",
+        "assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '80728'",
+      ] : strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, restriction)])
+    )
+    error_message = "OIDC must be limited to the deployment workflow and allowed events."
+  }
+
+  assert {
+    condition = (
+      google_service_account_iam_member.attach_nodes.service_account_id == google_service_account.nodes.name &&
+      google_service_account_iam_member.attach_nodes.member == "serviceAccount:${google_service_account.github["terraform-apply"].email}" &&
+      google_project_iam_member.nodes.role == "roles/container.defaultNodeServiceAccount" &&
+      length(output.github_variables) == 9
+    )
+    error_message = "Apply must be able to attach the dedicated node account."
+  }
+}

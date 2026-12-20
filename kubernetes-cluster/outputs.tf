@@ -15,5 +15,5 @@ output "location" {
 
 output "node_service_account" {
   description = "Node identity to grant read access to private image repositories if needed."
-  value       = google_service_account.nodes.email
+  value       = var.node_service_account
 }
