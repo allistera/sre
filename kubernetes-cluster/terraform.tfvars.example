@@ -1,6 +1,6 @@
 project_id           = "your-project-id"
 region               = "europe-west2"
 cluster_name         = "sre-cluster"
-machine_type         = "e2-micro"
+machine_type         = "e2-medium"
 nodes_per_zone       = 1
 node_service_account = "sre-cluster-node@your-project-id.iam.gserviceaccount.com"

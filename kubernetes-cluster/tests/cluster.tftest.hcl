@@ -28,11 +28,11 @@ run "regional_standard" {
       google_container_node_pool.primary.cluster == output.cluster_name &&
       google_container_node_pool.primary.location == output.location &&
       google_container_node_pool.primary.node_count == 1 &&
-      google_container_node_pool.primary.node_config[0].machine_type == "e2-micro" &&
+      google_container_node_pool.primary.node_config[0].machine_type == "e2-medium" &&
       google_container_node_pool.primary.management[0].auto_repair &&
       google_container_node_pool.primary.management[0].auto_upgrade
     )
-    error_message = "Expected one managed e2-micro worker per zone."
+    error_message = "Expected one managed e2-medium worker per zone."
   }
 
   assert {
