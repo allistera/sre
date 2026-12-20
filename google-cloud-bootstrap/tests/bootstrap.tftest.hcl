@@ -6,6 +6,38 @@ mock_provider "google" {
   }
 }
 
+override_resource {
+  target = google_service_account.github["terraform-plan"]
+  values = {
+    name  = "projects/example-sre-project/serviceAccounts/terraform-plan@example-sre-project.iam.gserviceaccount.com"
+    email = "terraform-plan@example-sre-project.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.github["terraform-apply"]
+  values = {
+    name  = "projects/example-sre-project/serviceAccounts/terraform-apply@example-sre-project.iam.gserviceaccount.com"
+    email = "terraform-apply@example-sre-project.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.github["kubernetes-deployer"]
+  values = {
+    name  = "projects/example-sre-project/serviceAccounts/kubernetes-deployer@example-sre-project.iam.gserviceaccount.com"
+    email = "kubernetes-deployer@example-sre-project.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.nodes
+  values = {
+    name  = "projects/example-sre-project/serviceAccounts/sre-cluster-node@example-sre-project.iam.gserviceaccount.com"
+    email = "sre-cluster-node@example-sre-project.iam.gserviceaccount.com"
+  }
+}
+
 variables {
   project_id = "example-sre-project"
 }
