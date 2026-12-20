@@ -9,11 +9,12 @@ import tempfile
 from pathlib import Path
 
 CLUSTER = "google_container_cluster.this"
+NODE_POOL = "google_container_node_pool.primary"
 # Match the resource identities in kubernetes-cluster/{main,network}.tf.
 # Terraform addresses alone cannot identify the target after a partial teardown.
 CLUSTER_RESOURCES = {
     CLUSTER: {"name": "{cluster}", "location": "{region}"},
-    "google_container_node_pool.primary": {
+    NODE_POOL: {
         "name": "primary", "cluster": "{cluster}", "location": "{region}",
     },
     "google_compute_network.this": {"name": "{cluster}-vpc"},
@@ -74,7 +75,8 @@ def review(plan, mode):
             raise SystemExit("Destroy must contain deletions only.")
         if (mode == "destroy" and CLUSTER in changes
                 and changes[CLUSTER]["before"]["deletion_protection"]):
-            raise SystemExit("Run and approve unlock before destroy.")
+            raise SystemExit("Deletion protection is enabled. Start a separate unlock run "
+                             "and approve it before starting a new destroy run.")
     elif mode == "apply":
         if any(c["actions"] not in (["create"], ["update"], ["read"])
                for c in changes.values()):
@@ -111,6 +113,18 @@ def fingerprint(plan, mode, bucket):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
+def current_machine_type():
+    # Keep state in memory. Only the machine type is needed for the unlock plan.
+    state = json.loads(subprocess.check_output(["terraform", "show", "-json"]))
+    resources = state.get("values", {}).get("root_module", {}).get("resources", [])
+    for resource in resources:
+        if resource["address"] == NODE_POOL:
+            configs = resource["values"].get("node_config")
+            if configs and configs[0].get("machine_type"):
+                return configs[0]["machine_type"]
+    raise SystemExit("Cannot determine the primary worker machine type for unlock.")
+
+
 def run(stage):
     env = os.environ
     mode = env["OPERATION"]
@@ -139,6 +153,9 @@ def run(stage):
                 "-detailed-exitcode", f"-out={binary}"]
         if mode in DESTROY_MODES:
             args.append("-destroy")
+        elif mode == "unlock":
+            # Keep the full plan so review still rejects any unrelated changes.
+            args.append(f"-var=machine_type={current_machine_type()}")
         result = subprocess.run(args, stdout=subprocess.DEVNULL)
         if result.returncode not in (0, 2):
             raise SystemExit("Terraform failed to generate a plan.")

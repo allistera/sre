@@ -42,7 +42,13 @@ class PlanRulesTest(unittest.TestCase):
         review(plan(["delete"], unlocked), "destroy")
         with self.assertRaises(SystemExit):
             review(plan(["update"], protected, dict(unlocked, name="other")), "unlock")
-        with self.assertRaises(SystemExit):
+        resize = plan(["update"], protected, unlocked)
+        resize["resource_changes"].extend(
+            plan(["update"], address="google_container_node_pool.primary")["resource_changes"]
+        )
+        with self.assertRaisesRegex(SystemExit, "only disable"):
+            review(resize, "unlock")
+        with self.assertRaisesRegex(SystemExit, "separate unlock run"):
             review(plan(["delete"], protected), "destroy")
         with self.assertRaises(SystemExit):
             review(plan(["delete"], address="google_storage_bucket.state"), "destroy")
@@ -132,6 +138,34 @@ class PlanExecutionTest(unittest.TestCase):
         os.environ["APPROVED_DIGEST"] = fingerprint(plan(["create"]), "apply", "state")
         run("apply")
         self.assertEqual(self.commands().count("apply"), 1)
+
+    def test_unlock_preserves_worker_size_for_review_and_apply(self):
+        os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")
+        pool = {
+            "address": "google_container_node_pool.primary",
+            "values": {"node_config": [{"machine_type": "e2-standard-2"}]},
+        }
+        state = json.dumps({"values": {"root_module": {"resources": [pool]}}})
+        before = {"project": "test", "name": "sre", "location": "europe-west2",
+                  "deletion_protection": True}
+        unlock = plan(["update"], before, dict(before, deletion_protection=False))
+        self.show.side_effect = [state, json.dumps(unlock)] * 2
+        run("plan")
+        os.environ["APPROVED_DIGEST"] = fingerprint(unlock, "unlock", "state")
+        run("apply")
+        self.assertEqual(self.commands(), ["init", "plan", "init", "plan", "apply"])
+        for call in self.runner.call_args_list:
+            args = call.args[0]
+            if args[1] == "plan":
+                self.assertIn("-var=machine_type=e2-standard-2", args)
+                self.assertFalse(any(arg.startswith("-target") for arg in args))
+
+    def test_unlock_stops_without_a_recorded_machine_type(self):
+        os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")
+        self.show.return_value = b"{}"
+        with self.assertRaisesRegex(SystemExit, "machine type"):
+            run("plan")
+        self.assertEqual(self.commands(), ["init"])
 
     def test_destroy_preview_never_applies_or_unlocks(self):
         os.environ["OPERATION"] = "plan-destroy"
