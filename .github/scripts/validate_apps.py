@@ -30,6 +30,23 @@ def upstream(work, chart, repo, version, release, values):
     return output
 
 
+def check_kyverno_probes(manifest):
+    deployments = {
+        obj["metadata"]["name"]: obj["spec"]["template"]["spec"]
+        for obj in yaml.safe_load_all(manifest.read_text())
+        if obj and obj["kind"] == "Deployment"
+    }
+    for name in ("kyverno-admission-controller", "kyverno-cleanup-controller"):
+        pod = deployments[name]
+        container = next(c for c in pod["containers"]
+                         if any(p["name"] == "https" for p in c.get("ports", [])))
+        ports = {p["name"]: p["containerPort"] for p in container["ports"]}
+        for probe in ("startupProbe", "livenessProbe", "readinessProbe"):
+            port = container[probe]["httpGet"]["port"]
+            if ports.get(port, port) != ports["https"]:
+                raise SystemExit(f"{name} {probe} targets {port}, expected HTTPS port {ports['https']}")
+
+
 def validate(work):
     argocd = DEPLOYMENTS / "argocd"
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -52,6 +69,7 @@ def validate(work):
                     "argocd", argocd / "values.yaml")
     kyverno = upstream(work, chart["chart"], chart["repoURL"], chart["targetRevision"],
                        "kyverno", values_path)
+    check_kyverno_probes(kyverno)
 
     # kubeconform's default registry omits CRDs and Argo-specific resources.
     url = (f"https://raw.githubusercontent.com/kubernetes/kubernetes/v{KUBERNETES}"

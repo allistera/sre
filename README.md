@@ -90,6 +90,9 @@ The [sync script](.github/scripts/sync_apps.py) applies the projects and
 root, syncs the root and then Kyverno, and waits for the validation CRDs and
 admission deployment. Kyverno uses three admission replicas. Its webhook
 Pods listen on port 10250 for [GKE control-plane access](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules).
+The admission and cleanup controllers use their named `https` port for
+startup, liveness and readiness probes. CI checks all six probe targets
+against the rendered container ports.
 Admission excludes `kube-system`, `argocd` and `kyverno`.
 
 Empty policy files allow platform setup without enforcement.
