@@ -34,7 +34,7 @@ variable "cluster_name" {
 variable "machine_type" {
   description = "Compute Engine machine type for the primary node pool."
   type        = string
-  default     = "e2-standard-2"
+  default     = "e2-micro"
   nullable    = false
 
   validation {
