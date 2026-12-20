@@ -23,15 +23,15 @@ again to restore previous definitions.
 1. Complete the [Google Cloud bootstrap](google-cloud-bootstrap/README.md) once.
    Review [costs](kubernetes-cluster/README.md) and the
    [Argo CD projects](kubernetes-deployments/argocd/projects.yaml).
-2. In **Actions → Kubernetes plan, deploy and destroy**, run the workflow on
+2. In **Actions → Kubernetes plan, apply and destroy**, run the workflow on
    `main` as `allistera`. The default `plan` operation checks the proposed
    infrastructure changes without applying them.
-3. Choose `deploy` for a rollout. Read the **Review cluster plan** job
+3. Choose `apply` for a rollout. Read the **Review cluster plan** job
    summary before approving `terraform-apply`. Logs show resource actions and
    changed field names. Inspect the corresponding code for values. The
    approved job creates a fresh plan and refuses to apply if its inputs,
    resource changes, outputs or backend bucket differ. No binary plan or
-   state is uploaded to GitHub. Deployment blocks deletes and replacements.
+   state is uploaded to GitHub. `apply` blocks deletes and replacements.
 4. After Terraform succeeds, approve `kubernetes-deployer` to check the API and
    worker nodes, install Argo CD and sync the applications. The CLI uses
    `--core` with a temporary kubeconfig. The server stays internal.
@@ -61,7 +61,7 @@ deployment and after teardown.
 
 ### Preview and destroy the cluster
 
-In **Actions → Kubernetes plan, deploy and destroy**, select `main` and
+In **Actions → Kubernetes plan, apply and destroy**, select `main` and
 choose `plan-destroy`. Leave **confirmation** empty. The run lists the
 proposed deletions and reports whether the cluster is protected. It cannot
 apply changes. The preview works while deletion protection is enabled.
@@ -80,7 +80,7 @@ The workflow checks the identities of resources in the deletion plan, then
 checks for empty cluster state after applying. This does not inventory
 unmanaged cloud resources. A failed apply may leave billable resources.
 Use `plan-destroy` to inspect what remains before retrying `destroy` against
-the same state. If you stop after unlocking, run `deploy` to restore protection.
+the same state. If you stop after unlocking, run `apply` to restore protection.
 
 ## Application rollout
 

@@ -1,5 +1,5 @@
 ---
-name: Kubernetes plan, deploy and destroy
+name: Kubernetes plan, apply and destroy
 
 "on":
   pull_request:
@@ -14,7 +14,7 @@ name: Kubernetes plan, deploy and destroy
         type: choice
         default: plan
         required: true
-        options: [plan, deploy, plan-destroy, unlock, destroy]
+        options: [plan, apply, plan-destroy, unlock, destroy]
       confirmation:
         description: >-
           For teardown enter unlock PROJECT/CLUSTER or destroy PROJECT/CLUSTER
@@ -148,7 +148,7 @@ jobs:
           : "${PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER}"
           : "${PLANNER:?Set GCP_PLAN_SERVICE_ACCOUNT}"
           : "${PROVISIONER:?Set GCP_TERRAFORM_SERVICE_ACCOUNT}"
-          if [[ "$OPERATION" == deploy ]]; then
+          if [[ "$OPERATION" == apply ]]; then
             : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
           fi
       - *setup-terraform
@@ -169,7 +169,7 @@ jobs:
     needs: plan-cluster
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      contains(fromJSON('["deploy","unlock","destroy"]'), inputs.operation)
+      contains(fromJSON('["apply","unlock","destroy"]'), inputs.operation)
     runs-on: ubuntu-latest
     environment: terraform-apply
     permissions: *cloud-permissions
@@ -193,7 +193,7 @@ jobs:
   deploy-apps:
     name: Bootstrap Argo CD and sync applications
     needs: apply-cluster
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'
     runs-on: ubuntu-latest
     environment: kubernetes-deployer
     permissions: *cloud-permissions
