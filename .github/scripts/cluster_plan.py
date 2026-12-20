@@ -27,7 +27,7 @@ DESTROY_MODES = ("plan-destroy", "destroy")
 
 
 def check_request(mode, project, cluster, confirmation):
-    if mode not in ("plan", "deploy", "drift", "unlock", *DESTROY_MODES):
+    if mode not in ("plan", "apply", "drift", "unlock", *DESTROY_MODES):
         raise SystemExit("Unknown operation")
     if mode in ("unlock", "destroy") and confirmation != f"{mode} {project}/{cluster}":
         raise SystemExit("Confirmation must match the operation and project/cluster.")
@@ -75,10 +75,10 @@ def review(plan, mode):
         if (mode == "destroy" and CLUSTER in changes
                 and changes[CLUSTER]["before"]["deletion_protection"]):
             raise SystemExit("Run and approve unlock before destroy.")
-    elif mode == "deploy":
+    elif mode == "apply":
         if any(c["actions"] not in (["create"], ["update"], ["read"])
                for c in changes.values()):
-            raise SystemExit("Deployment cannot remove or replace resources.")
+            raise SystemExit("Apply cannot remove or replace resources.")
 
     # Logs for this repository are public. Never output plan JSON or values.
     lines = [f"### GKE {mode}", ""]
@@ -118,7 +118,7 @@ def run(stage):
     cluster = env["TF_VAR_cluster_name"]
     bucket = env["TF_STATE_BUCKET"]
     check_request(mode, project, cluster, env.get("CONFIRMATION", ""))
-    if stage != "plan" and not (stage == "apply" and mode in ("deploy", "unlock", "destroy")):
+    if stage != "plan" and not (stage == "apply" and mode in ("apply", "unlock", "destroy")):
         raise SystemExit("Invalid stage for this operation.")
     env["TF_VAR_deletion_protection"] = "false" if mode in ("unlock", "destroy") else "true"
     if not all((project, cluster, bucket, env["TF_VAR_region"], env["TF_VAR_node_service_account"])):

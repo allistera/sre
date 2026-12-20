@@ -16,13 +16,14 @@ def plan(actions, before=None, after=None, address=CLUSTER):
 
 
 class PlanRulesTest(unittest.TestCase):
-    def test_deploy_rejects_deletion_replacement_and_forget(self):
+    def test_apply_rejects_deletion_replacement_and_forget(self):
         for actions in (["delete"], ["create", "delete"], ["delete", "create"], ["forget"]):
             with self.subTest(actions=actions), self.assertRaises(SystemExit):
-                review(plan(actions), "deploy")
+                review(plan(actions), "apply")
 
     def test_only_show_changed_field_names(self):
-        summary = review(plan(["update"], {"name": "old"}, {"name": "private"}), "deploy")
+        summary = review(plan(["update"], {"name": "old"}, {"name": "private"}), "apply")
+        self.assertIn("### GKE apply", summary)
         self.assertIn("name", summary)
         self.assertNotIn("private", summary)
         self.assertNotIn("old", summary)
@@ -80,12 +81,12 @@ class PlanRulesTest(unittest.TestCase):
 
     def test_digest_binds_inputs_and_actions_but_ignores_time(self):
         original = plan(["create"])
-        digest = fingerprint(original, "deploy", "state")
-        self.assertEqual(digest, fingerprint(dict(original, timestamp="later"), "deploy", "state"))
-        self.assertNotEqual(digest, fingerprint(original, "deploy", "elsewhere"))
+        digest = fingerprint(original, "apply", "state")
+        self.assertEqual(digest, fingerprint(dict(original, timestamp="later"), "apply", "state"))
+        self.assertNotEqual(digest, fingerprint(original, "apply", "elsewhere"))
         self.assertNotEqual(digest, fingerprint(original, "destroy", "state"))
-        self.assertNotEqual(digest, fingerprint(dict(original, variables={"size": 3}), "deploy", "state"))
-        self.assertNotEqual(digest, fingerprint(plan(["update"]), "deploy", "state"))
+        self.assertNotEqual(digest, fingerprint(dict(original, variables={"size": 3}), "apply", "state"))
+        self.assertNotEqual(digest, fingerprint(plan(["update"]), "apply", "state"))
 
 
 class PlanExecutionTest(unittest.TestCase):
@@ -96,7 +97,7 @@ class PlanExecutionTest(unittest.TestCase):
             "TF_VAR_project_id": "test", "TF_VAR_cluster_name": "sre",
             "TF_VAR_region": "europe-west2", "TF_VAR_node_service_account": "nodes",
             "TF_STATE_BUCKET": "state", "GITHUB_STEP_SUMMARY": str(Path(work.name) / "summary"),
-            "GITHUB_OUTPUT": str(Path(work.name) / "output"), "OPERATION": "deploy",
+            "GITHUB_OUTPUT": str(Path(work.name) / "output"), "OPERATION": "apply",
         })
         env.start()
         self.addCleanup(env.stop)
@@ -128,7 +129,7 @@ class PlanExecutionTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Plan changed"):
             run("apply")
         self.assertNotIn("apply", self.commands())
-        os.environ["APPROVED_DIGEST"] = fingerprint(plan(["create"]), "deploy", "state")
+        os.environ["APPROVED_DIGEST"] = fingerprint(plan(["create"]), "apply", "state")
         run("apply")
         self.assertEqual(self.commands().count("apply"), 1)
 
