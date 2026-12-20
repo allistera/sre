@@ -73,8 +73,11 @@ Services. Run two separate workflow dispatches from `main`. Replace `PROJECT`
 and `CLUSTER` with the exact project ID and cluster name.
 
 1. Select `unlock`, enter `unlock PROJECT/CLUSTER` in **confirmation** and
-   approve the plan. Only the deletion protection change is allowed.
-2. Select `destroy`, enter `destroy PROJECT/CLUSTER` and verify the deletion
+   approve the plan. The workflow uses the worker machine type recorded in
+   Terraform state so a new default cannot resize the pool during unlock.
+   Only the deletion protection change is allowed.
+2. Once `unlock` succeeds, start a new `destroy` run from `main`.
+   Enter `destroy PROJECT/CLUSTER` and verify the deletion
    list before approving. This deletes the GKE cluster, workloads, node pool,
    NAT, router, subnet and VPC. The state bucket, IAM and APIs remain.
 
