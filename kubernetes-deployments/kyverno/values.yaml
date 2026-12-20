@@ -4,9 +4,28 @@ admissionController:
   replicas: 3
   webhookServer:
     port: 10250
+  # The chart defaults probes to 9443 even when the server port changes.
+  startupProbe:
+    httpGet:
+      port: https
+  livenessProbe:
+    httpGet:
+      port: https
+  readinessProbe:
+    httpGet:
+      port: https
 cleanupController:
   server:
     port: 10250
+  startupProbe:
+    httpGet:
+      port: https
+  livenessProbe:
+    httpGet:
+      port: https
+  readinessProbe:
+    httpGet:
+      port: https
 
 config:
   preserve: false
