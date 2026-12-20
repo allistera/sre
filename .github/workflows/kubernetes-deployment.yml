@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   lint-yaml:
-    name: Lint workflows and policy YAML
+    name: Lint workflows and Kubernetes YAML
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,9 +34,25 @@ jobs:
       - name: Lint workflow, policy, alert and test YAML
         run: |
           pipx run --spec yamllint==1.38.0 yamllint --strict \
-            .github/workflows kubernetes-policies tests/kubernetes-policies
-      - name: Test recursive policy deployment without a cluster
+            .github/workflows kubernetes-deployments kubernetes-policies \
+            tests/kubernetes-policies
+      - name: Test bootstrap and policy ordering without a cluster
         run: python3 -m unittest discover -s .github/scripts
+
+  validate-apps:
+    name: Render and validate Argo CD applications
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - name: Install Helm and kubeconform
+        run: bash .github/scripts/install_tools.sh validate
+      - name: Lint charts and validate rendered resources
+        run: pipx run .github/scripts/validate_apps.py
+      - name: Run Kyverno tests when fixtures are defined
+        if: hashFiles('tests/kubernetes-policies/**/kyverno-test.yaml') != ''
+        run: kyverno test tests/kubernetes-policies --require-tests
 
   lint-terraform:
     name: Lint and validate Terraform
@@ -77,8 +93,10 @@ jobs:
 
   provision-cluster:
     name: 1. Provision GKE Standard
-    needs: [lint-yaml, lint-terraform]
-    if: github.event_name == 'workflow_dispatch'
+    needs: [lint-yaml, lint-terraform, validate-apps]
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -97,13 +115,12 @@ jobs:
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
     steps:
       - *checkout
-      - name: Check manifests and service accounts before provisioning
+      - name: Check service accounts before provisioning
         working-directory: .
         env:
           PROVISIONER: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
           DEPLOYER: ${{ vars.GCP_POLICY_SERVICE_ACCOUNT }}
         run: |
-          python3 .github/scripts/apply_policies.py --check-only
           : "${PROVISIONER:?Set GCP_TERRAFORM_SERVICE_ACCOUNT}"
           : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
       - *setup-terraform
@@ -136,8 +153,8 @@ jobs:
             echo "$key=$value" >> "$GITHUB_OUTPUT"
           done
 
-  deploy-policies:
-    name: 2. Verify GKE readiness and apply policies
+  deploy-apps:
+    name: 2. Bootstrap Argo CD and sync applications
     needs: provision-cluster
     runs-on: ubuntu-latest
     permissions:
@@ -149,6 +166,8 @@ jobs:
       CLUSTER_NAME: ${{ needs.provision-cluster.outputs.cluster_name }}
     steps:
       - *checkout
+      - name: Install Helm and Argo CD CLI
+        run: bash .github/scripts/install_tools.sh deploy
       # google-github-actions/auth v3.1.0
       - uses: >-
           google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
@@ -170,5 +189,13 @@ jobs:
           kubectl get --raw=/readyz
           kubectl wait --for=condition=Ready nodes \
             -l cloud.google.com/gke-nodepool=primary --timeout=5m
-      - name: Dry-run and apply all nested policy YAML
-        run: python3 .github/scripts/apply_policies.py
+      - name: Bootstrap Argo CD and wait for its controllers
+        working-directory: kubernetes-deployments/argocd
+        run: |
+          helm upgrade --install argocd argo-cd \
+            --repo https://argoproj.github.io/argo-helm \
+            --version "$(cat chart-version)" --values values.yaml \
+            --namespace argocd --create-namespace --wait --timeout 10m
+          kubectl config set-context --current --namespace=argocd
+      - name: Sync root, Kyverno and populated policies in order
+        run: python3 .github/scripts/sync_apps.py "$GITHUB_SHA"

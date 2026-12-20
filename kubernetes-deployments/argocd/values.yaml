@@ -1,0 +1,13 @@
+---
+fullnameOverride: argocd
+server:
+  service:
+    type: ClusterIP
+dex:
+  enabled: false
+notifications:
+  enabled: false
+configs:
+  cm:
+    resource.compareoptions: |
+      ignoreAggregatedRoles: true

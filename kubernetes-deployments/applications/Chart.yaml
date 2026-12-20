@@ -1,0 +1,5 @@
+---
+apiVersion: v2
+name: sre-applications
+description: Child Applications pinned to the dispatched Git revision
+version: 0.1.0
