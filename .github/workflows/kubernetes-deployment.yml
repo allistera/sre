@@ -5,7 +5,20 @@ name: Kubernetes lint and deployment
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Cluster operation
+        type: choice
+        default: plan
+        required: true
+        options: [plan, deploy, unlock, destroy]
+      confirmation:
+        description: >-
+          For teardown enter unlock PROJECT/CLUSTER or destroy PROJECT/CLUSTER
+        type: string
 
 permissions: {}
 
@@ -34,9 +47,13 @@ jobs:
       - name: Lint workflow, policy, alert and test YAML
         run: |
           pipx run --spec yamllint==1.38.0 yamllint --strict \
-            .github/workflows kubernetes-deployments kubernetes-policies \
-            tests/kubernetes-policies
-      - name: Test bootstrap and policy ordering without a cluster
+            .github/workflows .github/dependabot.yml kubernetes-deployments \
+            kubernetes-policies tests/kubernetes-policies
+      - name: Check bootstrap and tool installer syntax
+        run: |
+          bash -n google-cloud-bootstrap/configure-github.sh
+          bash -n .github/scripts/install_tools.sh
+      - name: Test deployment controls and policy ordering without a cluster
         run: python3 -m unittest discover -s .github/scripts
 
   validate-apps:
@@ -55,13 +72,16 @@ jobs:
         run: kyverno test tests/kubernetes-policies --require-tests
 
   lint-terraform:
-    name: Lint and validate Terraform
+    name: Terraform (${{ matrix.root }})
+    strategy:
+      matrix:
+        root: [google-cloud-bootstrap, kubernetes-cluster]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     defaults:
       run:
-        working-directory: kubernetes-cluster
+        working-directory: ${{ matrix.root }}
     steps:
       - *checkout
       # hashicorp/setup-terraform v4.0.1
@@ -79,7 +99,9 @@ jobs:
         run: |
           terraform fmt -check -diff -recursive
           terraform fmt -check -diff - < terraform.tfvars.example
-          terraform fmt -check -diff - < backend.tf.example
+          if [[ "$PWD" == */kubernetes-cluster ]]; then
+            terraform fmt -check -diff - < backend.tf.example
+          fi
       - name: Validate Terraform with locked providers
         run: |
           terraform init -backend=false -input=false -lockfile=readonly
@@ -88,39 +110,43 @@ jobs:
         run: |
           tflint --init
           tflint --recursive
-      - name: Test cluster plans with a mock Google provider
+      - name: Test plans with a mock Google provider
         run: terraform test
 
-  provision-cluster:
-    name: 1. Provision GKE Standard
+  plan-cluster:
+    name: Review cluster plan
     needs: [lint-yaml, lint-terraform, validate-apps]
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main'
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' &&
+        github.actor_id == '80728') ||
+       (github.event_name == 'schedule' && vars.GCP_PROJECT_ID != ''))
     runs-on: ubuntu-latest
-    permissions:
+    environment: terraform-plan
+    permissions: &cloud-permissions
       contents: read
       id-token: write
     outputs:
-      project_id: ${{ steps.cluster.outputs.project_id }}
-      location: ${{ steps.cluster.outputs.location }}
-      cluster_name: ${{ steps.cluster.outputs.cluster_name }}
-    defaults:
-      run:
-        working-directory: kubernetes-cluster
-    env:
+      digest: ${{ steps.plan.outputs.digest }}
+    env: &cluster-env
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       TF_VAR_region: ${{ vars.GKE_REGION }}
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER_NAME }}
+      TF_VAR_node_service_account: ${{ vars.GKE_NODE_SERVICE_ACCOUNT }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      OPERATION: ${{ inputs.operation || 'drift' }}
+      CONFIRMATION: ${{ inputs.confirmation }}
     steps:
       - *checkout
-      - name: Check service accounts before provisioning
-        working-directory: .
+      - name: Check bootstrap identities before planning
         env:
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          PLANNER: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
           PROVISIONER: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
           DEPLOYER: ${{ vars.GCP_POLICY_SERVICE_ACCOUNT }}
         run: |
+          : "${PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER}"
+          : "${PLANNER:?Set GCP_PLAN_SERVICE_ACCOUNT}"
           : "${PROVISIONER:?Set GCP_TERRAFORM_SERVICE_ACCOUNT}"
           : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
       - *setup-terraform
@@ -130,40 +156,49 @@ jobs:
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+      - name: Review changes without applying
+        id: plan
+        working-directory: kubernetes-cluster
+        run: python3 ../.github/scripts/cluster_plan.py plan
+
+  apply-cluster:
+    name: Apply approved cluster plan
+    needs: plan-cluster
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      contains(fromJSON('["deploy","unlock","destroy"]'), inputs.operation)
+    runs-on: ubuntu-latest
+    environment: terraform-apply
+    permissions: *cloud-permissions
+    env: *cluster-env
+    steps:
+      - *checkout
+      - *setup-terraform
+      # google-github-actions/auth v3.1.0
+      - uses: >-
+          google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
-      - name: Initialise shared Terraform state
-        run: |
-          cp backend.tf.example backend.tf
-          terraform init -input=false -lockfile=readonly \
-            -backend-config="bucket=${TF_STATE_BUCKET:?}" \
-            -backend-config="prefix=gke/$TF_VAR_project_id/$TF_VAR_cluster_name"
-      - name: Plan and apply the cluster without deleting resources
-        shell: bash
-        run: |
-          terraform plan -input=false -out=cluster.tfplan
-          terraform show -json cluster.tfplan | jq -e '
-            all(.resource_changes[]?; .change.actions | index("delete") == null)
-          '
-          terraform apply -input=false cluster.tfplan
-      - name: Export the provisioned cluster identifiers
-        id: cluster
-        run: |
-          for key in project_id location cluster_name; do
-            value=$(terraform output -raw "$key")
-            echo "$key=$value" >> "$GITHUB_OUTPUT"
-          done
+      - name: Regenerate and apply only matching changes
+        working-directory: kubernetes-cluster
+        env:
+          APPROVED_DIGEST: ${{ needs.plan-cluster.outputs.digest }}
+        run: python3 ../.github/scripts/cluster_plan.py apply
 
   deploy-apps:
-    name: 2. Bootstrap Argo CD and sync applications
-    needs: provision-cluster
+    name: Bootstrap Argo CD and sync applications
+    needs: apply-cluster
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    environment: kubernetes-deployer
+    permissions: *cloud-permissions
     env:
-      PROJECT_ID: ${{ needs.provision-cluster.outputs.project_id }}
-      REGION: ${{ needs.provision-cluster.outputs.location }}
-      CLUSTER_NAME: ${{ needs.provision-cluster.outputs.cluster_name }}
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GKE_REGION }}
+      CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME }}
     steps:
       - *checkout
       - name: Install Helm and Argo CD CLI
