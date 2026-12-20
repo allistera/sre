@@ -59,7 +59,8 @@ def validate(work):
     api = json.loads(subprocess.check_output(["curl", "-fsSL", "--retry", "3", url]))
     crd = next(name for name in api["components"]["schemas"]
                if name.endswith(".CustomResourceDefinition"))
-    (work / "CustomResourceDefinition.json").write_text(json.dumps({
+    # kubeconform lowercases ResourceKind, including on case-sensitive runners.
+    (work / "customresourcedefinition.json").write_text(json.dumps({
         "$ref": f"#/components/schemas/{crd}", "components": api["components"],
     }))
     for obj in yaml.safe_load_all(argo.read_text()):
@@ -67,7 +68,7 @@ def validate(work):
             spec = obj["spec"]
             schema = next(v["schema"]["openAPIV3Schema"] for v in spec["versions"]
                           if v["name"] == "v1alpha1")
-            (work / (spec["names"]["kind"] + ".json")).write_text(json.dumps(schema))
+            (work / (spec["names"]["kind"].lower() + ".json")).write_text(json.dumps(schema))
 
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
