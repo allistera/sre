@@ -1,9 +1,10 @@
 mock_provider "google" {}
 
 variables {
-  project_id   = "example-sre-project"
-  region       = "europe-west2"
-  cluster_name = "sre-cluster"
+  node_service_account = "sre-cluster-node@example-sre-project.iam.gserviceaccount.com"
+  project_id           = "example-sre-project"
+  region               = "europe-west2"
+  cluster_name         = "sre-cluster"
 }
 
 run "regional_standard" {
@@ -37,6 +38,7 @@ run "regional_standard" {
   assert {
     condition = (
       google_container_cluster.this.workload_identity_config[0].workload_pool == "${var.project_id}.svc.id.goog" &&
+      google_container_node_pool.primary.node_config[0].service_account == var.node_service_account &&
       google_container_node_pool.primary.node_config[0].workload_metadata_config[0].mode == "GKE_METADATA"
     )
     error_message = "Workload Identity Federation must be enabled for the cluster and node pool."

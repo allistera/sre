@@ -20,16 +20,25 @@ again to restore previous definitions.
 
 ## Deploy from GitHub Actions
 
-1. Review the [cluster requirements and costs](kubernetes-cluster/README.md).
-   The workflow uses the default node pool settings.
-2. Review the [bootstrap projects](kubernetes-deployments/argocd/projects.yaml).
-   Treat write access to application definitions as cluster administration.
-   Empty policy files allow a platform-only deployment with no enforcement.
-3. Configure the repository variables below. Restrict Workload Identity
-   Federation to this repository and its trusted deployment branch. Allow
-   the workflow to impersonate both service accounts.
-4. Under **Actions**, choose **Kubernetes lint and deployment** and select
-   **Run workflow** on `main`. This applies the plan without further approval.
+1. Complete the [Google Cloud bootstrap](google-cloud-bootstrap/README.md) once.
+   Review [costs](kubernetes-cluster/README.md) and the
+   [Argo CD projects](kubernetes-deployments/argocd/projects.yaml).
+2. In **Actions → Kubernetes plan, deploy and destroy**, run the workflow on
+   `main` as `allistera`. The default `plan` operation checks the proposed
+   infrastructure changes without applying them.
+3. Choose `deploy` for a rollout. Read the **Review cluster plan** job
+   summary before approving `terraform-apply`. Logs show resource actions and
+   changed field names. Inspect the corresponding code for values. The
+   approved job creates a fresh plan and refuses to apply if its inputs,
+   resource changes, outputs or backend bucket differ. No binary plan or
+   state is uploaded to GitHub. Deployment blocks deletes and replacements.
+4. After Terraform succeeds, approve `kubernetes-deployer` to check the API and
+   worker nodes, install Argo CD and sync the applications. The CLI uses
+   `--core` with a temporary kubeconfig. The server stays internal.
+
+Each cloud job uses a separate protected GitHub Environment and Google
+identity. The [configuration helper](google-cloud-bootstrap/configure-github.sh)
+populates these repository variables from Terraform outputs.
 
 | Variable | Value |
 | --- | --- |
@@ -38,21 +47,40 @@ again to restore previous definitions.
 | `GKE_CLUSTER_NAME` | Cluster name, such as `sre-cluster` |
 | `TF_STATE_BUCKET` | Existing private GCS bucket name without `gs://` |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full Workload Identity Federation provider resource name |
-| `GCP_TERRAFORM_SERVICE_ACCOUNT` | Provisioner service account email |
+| `GCP_PLAN_SERVICE_ACCOUNT` | Read-only infrastructure planning identity |
+| `GCP_TERRAFORM_SERVICE_ACCOUNT` | Approved apply and teardown identity |
+| `GKE_NODE_SERVICE_ACCOUNT` | Bootstrapped GKE worker identity |
 | `GCP_POLICY_SERVICE_ACCOUNT` | Platform bootstrap service account email |
 
-Grant the provisioner access to the state bucket and the permissions in
-the cluster guide. The existing `GCP_POLICY_SERVICE_ACCOUNT` now needs
-bootstrap privileges. Review these before granting access. It must connect
-to GKE, check readiness, watch nodes, install the Argo CD chart including
-namespaces, CRDs and cluster RBAC, manage projects and Applications, read
-Kyverno readiness and dry-run policies. The Argo CD CLI uses `--core` with
-a temporary kubeconfig and needs access to Argo CD resources, Secrets and Pod
-port forwarding. The Argo CD server stays internal. No Argo CD token is needed.
+## Drift and teardown
 
-Terraform keeps state under `gke/<project-id>/<cluster-name>` in the bucket.
-Reuse the same bucket and prefix for retries. Plans containing deletions or
-replacements stop before apply.
+The workflow checks for planned changes daily at 05:17 UTC once
+`GCP_PROJECT_ID` is configured. A non-empty plan fails the scheduled job for
+review. It never applies changes. Empty state is skipped before the first
+deployment and after teardown.
+
+### Preview and destroy the cluster
+
+In **Actions → Kubernetes plan, deploy and destroy**, select `main` and
+choose `plan-destroy`. Leave **confirmation** empty. The run lists the
+proposed deletions and reports whether the cluster is protected. It cannot
+apply changes. The preview works while deletion protection is enabled.
+
+Before deleting anything, back up data and remove workloads and cloud-backed
+Services. Run two separate workflow dispatches from `main`. Replace `PROJECT`
+and `CLUSTER` with the exact project ID and cluster name.
+
+1. Select `unlock`, enter `unlock PROJECT/CLUSTER` in **confirmation** and
+   approve the plan. Only the deletion protection change is allowed.
+2. Select `destroy`, enter `destroy PROJECT/CLUSTER` and verify the deletion
+   list before approving. This deletes the GKE cluster, workloads, node pool,
+   NAT, router, subnet and VPC. The state bucket, IAM and APIs remain.
+
+The workflow checks the identities of resources in the deletion plan, then
+checks for empty cluster state after applying. This does not inventory
+unmanaged cloud resources. A failed apply may leave billable resources.
+Use `plan-destroy` to inspect what remains before retrying `destroy` against
+the same state. If you stop after unlocking, run `deploy` to restore protection.
 
 ## Application rollout
 
@@ -62,6 +90,7 @@ admission deployment. Kyverno uses three admission replicas. Its webhook
 Pods listen on port 10250 for [GKE control-plane access](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules).
 Admission excludes `kube-system`, `argocd` and `kyverno`.
 
+Empty policy files allow platform setup without enforcement.
 If any policies are populated, the workflow runs a server-side dry run of
 all of them before asking Argo CD to sync. Keep test inputs under
 [tests/kubernetes-policies/](tests/kubernetes-policies/). Start with audit
@@ -82,7 +111,9 @@ Update [chart-version](kubernetes-deployments/argocd/chart-version) and the
 ## Checks
 
 Pull requests, pushes to `main` and manual runs check workflow syntax, YAML
-and Terraform. CI lints the three Helm charts, checks rendered resources
+and both Terraform roots. [Dependabot](.github/dependabot.yml) checks GitHub
+Actions and Terraform dependencies weekly for non-major updates. Keep Helm
+chart versions and CLI checksums paired during manual updates. CI lints the three Helm charts, checks rendered resources
 against Kubernetes and Argo CD schemas and runs Kyverno CLI tests when
 `kyverno-test.yaml` cases exist. The Python tests mock external commands and
 the Terraform tests mock Google Cloud. These checks do not verify live admission.
@@ -93,14 +124,22 @@ Helm 4.3.3, kubeconform 0.8.0, Terraform 1.17.3 and TFLint 0.66.0.
 ```bash
 shopt -s nullglob
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.{yml,yaml}
-pipx run --spec yamllint==1.38.0 yamllint --strict .github/workflows kubernetes-deployments kubernetes-policies tests/kubernetes-policies
+pipx run --spec yamllint==1.38.0 yamllint --strict .github/workflows .github/dependabot.yml kubernetes-deployments kubernetes-policies tests/kubernetes-policies
 pipx run .github/scripts/validate_apps.py
-cd kubernetes-cluster
-terraform fmt -check -diff -recursive
-terraform fmt -check -diff - < terraform.tfvars.example
-terraform fmt -check -diff - < backend.tf.example
-terraform init -backend=false -input=false -lockfile=readonly
-terraform validate
-tflint --init
-tflint --recursive
+bash -n google-cloud-bootstrap/configure-github.sh
+bash -n .github/scripts/install_tools.sh
+for root in google-cloud-bootstrap kubernetes-cluster; do
+  (
+    cd "$root" || exit 1
+    terraform fmt -check -diff -recursive
+    terraform fmt -check -diff - < terraform.tfvars.example
+    if [[ "$root" == kubernetes-cluster ]]; then
+      terraform fmt -check -diff - < backend.tf.example
+    fi
+    terraform init -backend=false -input=false -lockfile=readonly
+    terraform validate
+    tflint --init
+    tflint --recursive
+  )
+done
 ```

@@ -1,15 +1,15 @@
 # GKE Standard cluster
 
-This directory is the Terraform root. For automated provisioning and policy
+This directory is the cluster Terraform root. For automated provisioning and policy
 deployment, see the [repository guide](../README.md).
 
 ## Requirements and costs
 
-Use Terraform 1.7 or newer and a billing-enabled Google Cloud project. Enable
-the Kubernetes Engine, Compute Engine, IAM and Cloud Resource Manager APIs.
-Use Application Default Credentials for Terraform. The provisioning identity
-needs permissions to manage GKE, networking, a node service account and its
-project IAM grant, and to act as that service account.
+Complete the [Google Cloud bootstrap](../google-cloud-bootstrap/README.md)
+first. It enables the APIs and owns IAM and the worker service account.
+Use Terraform 1.7 or newer and Application Default Credentials. The cluster
+provisioner manages networking and GKE and must be allowed to attach the
+bootstrapped node identity.
 
 The cluster uses the Regular release channel and a separately managed
 `primary` pool. Creating it without a default pool requires
@@ -34,8 +34,8 @@ access separately if workloads pull private images.
 For an existing GitHub Actions cluster, [connect to its shared state](#teardown)
 before planning any changes. The following commands use local state by default.
 
-Run from `kubernetes-cluster/`. Replace the example project ID and review the
-region and cluster name before planning. Use a name unique in the project
+Run from `kubernetes-cluster/`. Use the project ID, worker email, region and
+cluster name from the bootstrap outputs. Use a name unique in the project
 because the VPC and node identity also use it.
 
 ```sh
@@ -88,7 +88,8 @@ test limits alone, since Kubernetes can copy a limit into a missing request.
 
 ## Teardown
 
-Remove policy resources and workloads first. For a cluster created by the
+Prefer the [approved teardown workflow](../README.md#drift-and-teardown).
+For manual recovery, remove policy resources and workloads first. For a cluster created by the
 workflow, copy `backend.tf.example` to `backend.tf` in a clean checkout, then
 initialise the same state before making changes.
 
@@ -99,4 +100,5 @@ terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
 
 Use matching project, region and cluster name values in `terraform.tfvars`.
 Set `deletion_protection = false` and apply that change before running
-`terraform destroy`.
+`terraform destroy`. This removes the cluster and network. Keep the separate
+bootstrap root and state bucket intact.

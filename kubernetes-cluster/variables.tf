@@ -61,3 +61,14 @@ variable "deletion_protection" {
   default     = true
   nullable    = false
 }
+
+variable "node_service_account" {
+  type        = string
+  nullable    = false
+  description = "Worker service account created by google-cloud-bootstrap."
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]+@[a-z0-9-]+[.]iam[.]gserviceaccount[.]com$", var.node_service_account))
+    error_message = "Use the full email address of the bootstrapped node service account."
+  }
+}
