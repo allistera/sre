@@ -195,6 +195,7 @@ jobs:
     needs: apply-cluster
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'
     runs-on: ubuntu-latest
+    # Separate OIDC identity. Only terraform-apply requires a reviewer.
     environment: kubernetes-deployer
     permissions: *cloud-permissions
     env:

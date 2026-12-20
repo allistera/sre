@@ -8,13 +8,7 @@ test "$(gh api "repos/$repo" --jq '.id')" = 1503518526
 # Do not enable federation for jobs missing the expected environment protections.
 for environment in terraform-plan terraform-apply kubernetes-deployer; do
   endpoint="repos/$repo/environments/$environment"
-  gh api "$endpoint" | jq -e --arg name "$environment" '
-    .deployment_branch_policy.custom_branch_policies and
-    ($name == "terraform-plan" or
-      (.can_admins_bypass == false and
-       [.protection_rules[] | select(.type == "required_reviewers")
-        | .reviewers[].reviewer.id] == [80728]))
-  ' >/dev/null
+  gh api "$endpoint" | jq -e --arg name "$environment" -f check-environment.jq >/dev/null
   gh api "$endpoint/deployment-branch-policies" | jq -e '
     .total_count == 1 and .branch_policies[0].type == "branch" and
     .branch_policies[0].name == "main"
