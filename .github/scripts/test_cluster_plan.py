@@ -51,6 +51,33 @@ class PlanRulesTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             check_target(resource, "test", "sre", "region")
 
+    def test_empty_state_allows_preview_only(self):
+        self.assertIn("No resource changes", review({}, "plan-destroy"))
+        with self.assertRaises(SystemExit):
+            review({}, "destroy")
+
+    def test_partial_teardown_checks_remaining_resources_without_cluster(self):
+        targets = {
+            "google_container_node_pool.primary": {
+                "name": "primary", "cluster": "sre", "location": "region",
+            },
+            "google_compute_network.this": {"name": "sre-vpc"},
+            "google_compute_subnetwork.this": {"name": "sre-subnet", "region": "region"},
+            "google_compute_router.this": {"name": "sre-router", "region": "region"},
+            "google_compute_router_nat.this": {
+                "name": "sre-nat", "region": "region", "router": "sre-router",
+            },
+        }
+        for address, fields in targets.items():
+            before = dict(fields, project="test")
+            remaining = plan(["delete"], before, address=address)
+            check_target(remaining, "test", "sre", "region")
+            review(remaining, "destroy")
+            for key in before:
+                with self.subTest(address=address, key=key), self.assertRaises(SystemExit):
+                    wrong = plan(["delete"], {**before, key: "other"}, address=address)
+                    check_target(wrong, "test", "sre", "region")
+
     def test_digest_binds_inputs_and_actions_but_ignores_time(self):
         original = plan(["create"])
         digest = fingerprint(original, "deploy", "state")
@@ -82,7 +109,7 @@ class PlanExecutionTest(unittest.TestCase):
         self.addCleanup(runner.stop)
         self.runner.return_value.returncode = 2
         show = patch("cluster_plan.subprocess.check_output", return_value=json.dumps(plan(["create"])))
-        show.start()
+        self.show = show.start()
         self.addCleanup(show.stop)
 
     def commands(self):
@@ -104,3 +131,43 @@ class PlanExecutionTest(unittest.TestCase):
         os.environ["APPROVED_DIGEST"] = fingerprint(plan(["create"]), "deploy", "state")
         run("apply")
         self.assertEqual(self.commands().count("apply"), 1)
+
+    def test_destroy_preview_never_applies_or_unlocks(self):
+        os.environ["OPERATION"] = "plan-destroy"
+        protected = plan(["delete"], {
+            "project": "test", "name": "sre", "location": "europe-west2",
+            "deletion_protection": True,
+        })
+        self.show.return_value = json.dumps(protected)
+        run("plan")
+        self.assertIn("-destroy", self.runner.call_args.args[0])
+        self.assertEqual(os.environ["TF_VAR_deletion_protection"], "true")
+        with open(os.environ["GITHUB_STEP_SUMMARY"]) as summary:
+            self.assertIn("deletion protection is enabled", summary.read())
+        with self.assertRaises(SystemExit):
+            run("apply")
+        self.assertNotIn("apply", self.commands())
+
+    def test_approved_destroy_applies_saved_plan_and_verifies_state(self):
+        os.environ.update(OPERATION="destroy", CONFIRMATION="destroy test/sre")
+        unlocked = plan(["delete"], {
+            "project": "test", "name": "sre", "location": "europe-west2",
+            "deletion_protection": False,
+        })
+        os.environ["APPROVED_DIGEST"] = fingerprint(unlocked, "destroy", "state")
+        self.show.side_effect = [json.dumps(unlocked), b""]
+        run("apply")
+        self.assertEqual(self.commands(), ["init", "plan", "apply"])
+        args = self.runner.call_args_list[1].args[0]
+        self.assertIn("-destroy", args)
+        self.assertIn(f"-out={self.runner.call_args.args[0][-1]}", args)
+        self.show.assert_called_with(["terraform", "state", "list"])
+
+    def test_destroy_reports_remaining_resources(self):
+        os.environ.update(OPERATION="destroy", CONFIRMATION="destroy test/sre")
+        remaining = plan(["delete"], {"project": "test", "name": "sre-vpc"},
+                         address="google_compute_network.this")
+        os.environ["APPROVED_DIGEST"] = fingerprint(remaining, "destroy", "state")
+        self.show.side_effect = [json.dumps(remaining), b"google_compute_network.this\n"]
+        with self.assertRaisesRegex(SystemExit, "Resources remain"):
+            run("apply")

@@ -23,7 +23,7 @@ again to restore previous definitions.
 1. Complete the [Google Cloud bootstrap](google-cloud-bootstrap/README.md) once.
    Review [costs](kubernetes-cluster/README.md) and the
    [Argo CD projects](kubernetes-deployments/argocd/projects.yaml).
-2. In **Actions → Kubernetes lint and deployment**, run the workflow on
+2. In **Actions → Kubernetes plan, deploy and destroy**, run the workflow on
    `main` as `allistera`. The default `plan` operation checks the proposed
    infrastructure changes without applying them.
 3. Choose `deploy` for a rollout. Read the **Review cluster plan** job
@@ -59,9 +59,16 @@ The workflow checks for planned changes daily at 05:17 UTC once
 review. It never applies changes. Empty state is skipped before the first
 deployment and after teardown.
 
-To remove the cluster, back up data and remove workloads and cloud-backed
-Services first. Run two separate workflow dispatches from `main`. Replace
-`PROJECT` and `CLUSTER` with the exact project ID and cluster name.
+### Preview and destroy the cluster
+
+In **Actions → Kubernetes plan, deploy and destroy**, select `main` and
+choose `plan-destroy`. Leave **confirmation** empty. The run lists the
+proposed deletions and reports whether the cluster is protected. It cannot
+apply changes. The preview works while deletion protection is enabled.
+
+Before deleting anything, back up data and remove workloads and cloud-backed
+Services. Run two separate workflow dispatches from `main`. Replace `PROJECT`
+and `CLUSTER` with the exact project ID and cluster name.
 
 1. Select `unlock`, enter `unlock PROJECT/CLUSTER` in **confirmation** and
    approve the plan. Only the deletion protection change is allowed.
@@ -69,8 +76,11 @@ Services first. Run two separate workflow dispatches from `main`. Replace
    list before approving. This deletes the GKE cluster, workloads, node pool,
    NAT, router, subnet and VPC. The state bucket, IAM and APIs remain.
 
-If teardown is abandoned after unlocking, run `deploy` to restore protection.
-A failed apply may leave billable resources. Reuse the same state for retries.
+The workflow checks the identities of resources in the deletion plan, then
+checks for empty cluster state after applying. This does not inventory
+unmanaged cloud resources. A failed apply may leave billable resources.
+Use `plan-destroy` to inspect what remains before retrying `destroy` against
+the same state. If you stop after unlocking, run `deploy` to restore protection.
 
 ## Application rollout
 

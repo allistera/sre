@@ -9,15 +9,25 @@ import tempfile
 from pathlib import Path
 
 CLUSTER = "google_container_cluster.this"
+# Match the resource identities in kubernetes-cluster/{main,network}.tf.
+# Terraform addresses alone cannot identify the target after a partial teardown.
 CLUSTER_RESOURCES = {
-    CLUSTER, "google_container_node_pool.primary", "google_compute_network.this",
-    "google_compute_subnetwork.this", "google_compute_router.this",
-    "google_compute_router_nat.this",
+    CLUSTER: {"name": "{cluster}", "location": "{region}"},
+    "google_container_node_pool.primary": {
+        "name": "primary", "cluster": "{cluster}", "location": "{region}",
+    },
+    "google_compute_network.this": {"name": "{cluster}-vpc"},
+    "google_compute_subnetwork.this": {"name": "{cluster}-subnet", "region": "{region}"},
+    "google_compute_router.this": {"name": "{cluster}-router", "region": "{region}"},
+    "google_compute_router_nat.this": {
+        "name": "{cluster}-nat", "router": "{cluster}-router", "region": "{region}",
+    },
 }
+DESTROY_MODES = ("plan-destroy", "destroy")
 
 
 def check_request(mode, project, cluster, confirmation):
-    if mode not in ("plan", "deploy", "drift", "unlock", "destroy"):
+    if mode not in ("plan", "deploy", "drift", "unlock", *DESTROY_MODES):
         raise SystemExit("Unknown operation")
     if mode in ("unlock", "destroy") and confirmation != f"{mode} {project}/{cluster}":
         raise SystemExit("Confirmation must match the operation and project/cluster.")
@@ -25,14 +35,17 @@ def check_request(mode, project, cluster, confirmation):
 
 def check_target(plan, project, cluster, region):
     for item in plan.get("resource_changes", []):
-        before = item["change"]["before"]
-        if not before:
+        if item["change"]["actions"] == ["no-op"]:
             continue
+        before = item["change"]["before"] or {}
+        expected = CLUSTER_RESOURCES.get(item["address"])
+        if not expected:
+            raise SystemExit("Unexpected resource in teardown plan.")
         if before.get("project") != project:
             raise SystemExit("State project differs from the confirmed target.")
-        if item["address"] == CLUSTER and (
-                before["name"] != cluster or before["location"] != region):
-            raise SystemExit("State cluster differs from the confirmed target.")
+        for field, template in expected.items():
+            if before.get(field) != template.format(cluster=cluster, region=region):
+                raise SystemExit(f"Unexpected {field} for {item['address']}.")
 
 
 def review(plan, mode):
@@ -54,12 +67,13 @@ def review(plan, mode):
         if (change["actions"] != ["update"] or not before["deletion_protection"]
                 or change["after"] != dict(before, deletion_protection=False)):
             raise SystemExit("Unlock must only disable GKE deletion protection.")
-    elif mode == "destroy":
-        if not changes or changes.keys() - CLUSTER_RESOURCES:
+    elif mode in DESTROY_MODES:
+        if (mode == "destroy" and not changes) or changes.keys() - CLUSTER_RESOURCES.keys():
             raise SystemExit("Refusing empty destroy or unexpected state resources.")
         if any(change["actions"] != ["delete"] for change in changes.values()):
             raise SystemExit("Destroy must contain deletions only.")
-        if CLUSTER in changes and changes[CLUSTER]["before"]["deletion_protection"]:
+        if (mode == "destroy" and CLUSTER in changes
+                and changes[CLUSTER]["before"]["deletion_protection"]):
             raise SystemExit("Run and approve unlock before destroy.")
     elif mode == "deploy":
         if any(c["actions"] not in (["create"], ["update"], ["read"])
@@ -68,6 +82,13 @@ def review(plan, mode):
 
     # Logs for this repository are public. Never output plan JSON or values.
     lines = [f"### GKE {mode}", ""]
+    if mode == "plan-destroy":
+        lines.append("Preview only. This run cannot unlock or delete resources.")
+        if CLUSTER in changes:
+            protected = changes[CLUSTER]["before"]["deletion_protection"]
+            status = "enabled" if protected else "disabled"
+            lines.append(f"Cluster deletion protection is {status}.")
+        lines.append("")
     for address, change in sorted(changes.items()):
         actions = " / ".join(change["actions"])
         fields = ""
@@ -97,7 +118,7 @@ def run(stage):
     cluster = env["TF_VAR_cluster_name"]
     bucket = env["TF_STATE_BUCKET"]
     check_request(mode, project, cluster, env.get("CONFIRMATION", ""))
-    if stage not in ("plan", "apply") or (stage == "apply" and mode in ("plan", "drift")):
+    if stage != "plan" and not (stage == "apply" and mode in ("deploy", "unlock", "destroy")):
         raise SystemExit("Invalid stage for this operation.")
     env["TF_VAR_deletion_protection"] = "false" if mode in ("unlock", "destroy") else "true"
     if not all((project, cluster, bucket, env["TF_VAR_region"], env["TF_VAR_node_service_account"])):
@@ -116,13 +137,13 @@ def run(stage):
         binary = Path(temp) / "cluster.tfplan"
         args = ["terraform", "plan", "-input=false", "-lock-timeout=2m",
                 "-detailed-exitcode", f"-out={binary}"]
-        if mode == "destroy":
+        if mode in DESTROY_MODES:
             args.append("-destroy")
         result = subprocess.run(args, stdout=subprocess.DEVNULL)
         if result.returncode not in (0, 2):
             raise SystemExit("Terraform failed to generate a plan.")
         plan = json.loads(subprocess.check_output(["terraform", "show", "-json", binary]))
-        if mode in ("unlock", "destroy"):
+        if mode == "unlock" or mode in DESTROY_MODES:
             check_target(plan, project, cluster, env["TF_VAR_region"])
         summary = review(plan, mode)
         digest = fingerprint(plan, mode, bucket)
@@ -138,6 +159,10 @@ def run(stage):
             raise SystemExit("Plan changed since review. Start a fresh run.")
         subprocess.run(["terraform", "apply", "-input=false", "-lock-timeout=2m",
                         binary], check=True, stdout=subprocess.DEVNULL)
+        if mode == "destroy":
+            if subprocess.check_output(["terraform", "state", "list"]).strip():
+                raise SystemExit("Resources remain in cluster state. Review before retrying.")
+            print("Verified empty cluster state. Bootstrap state was not targeted.")
 
 
 if __name__ == "__main__":

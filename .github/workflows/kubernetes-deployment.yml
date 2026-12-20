@@ -1,5 +1,5 @@
 ---
-name: Kubernetes lint and deployment
+name: Kubernetes plan, deploy and destroy
 
 "on":
   pull_request:
@@ -14,7 +14,7 @@ name: Kubernetes lint and deployment
         type: choice
         default: plan
         required: true
-        options: [plan, deploy, unlock, destroy]
+        options: [plan, deploy, plan-destroy, unlock, destroy]
       confirmation:
         description: >-
           For teardown enter unlock PROJECT/CLUSTER or destroy PROJECT/CLUSTER
@@ -148,7 +148,9 @@ jobs:
           : "${PROVIDER:?Set GCP_WORKLOAD_IDENTITY_PROVIDER}"
           : "${PLANNER:?Set GCP_PLAN_SERVICE_ACCOUNT}"
           : "${PROVISIONER:?Set GCP_TERRAFORM_SERVICE_ACCOUNT}"
-          : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
+          if [[ "$OPERATION" == deploy ]]; then
+            : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
+          fi
       - *setup-terraform
       # google-github-actions/auth v3.1.0
       - uses: >-
