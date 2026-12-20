@@ -1,0 +1,20 @@
+---
+# GKE control-plane traffic reaches Pod port 10250. Keep hostNetwork off.
+admissionController:
+  replicas: 3
+  webhookServer:
+    port: 10250
+cleanupController:
+  server:
+    port: 10250
+
+config:
+  preserve: false
+  resourceFiltersIncludeNamespaces:
+    - argocd
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, argocd]

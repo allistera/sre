@@ -51,12 +51,11 @@ The tests use a mock Google provider and do not provision resources. Review
 the plan before running `terraform apply cluster.tfplan`. GKE, Cloud NAT and
 network usage can incur charges. Protect local state and plan files.
 
-## Connect and deploy policies locally
+## Connect and inspect applications locally
 
 Start this stage only after a successful apply. Install the Google Cloud CLI,
-`gke-gcloud-auth-plugin` and `kubectl`. Authenticate the policy deployer with
-permission to retrieve and connect to the cluster and manage the intended
-Kubernetes objects. The [control plane](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation)
+`gke-gcloud-auth-plugin` and `kubectl`. Use an identity with permission
+to connect, check readiness and read the Argo CD applications. The [control plane](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation)
 accepts authenticated DNS access and disables direct IP access.
 
 Run these commands from the Terraform root with a dedicated kubeconfig.
@@ -70,10 +69,16 @@ kubectl get --raw=/readyz &&
 kubectl wait --for=condition=Ready nodes -l cloud.google.com/gke-nodepool=primary --timeout=5m
 ```
 
-Stop if the readiness check fails. From the repository root, run
-`python3 .github/scripts/apply_policies.py --check-only` to check for
-non-empty manifests without contacting the cluster. Verify your current
-Kubernetes context, then omit `--check-only` to dry-run and apply.
+Stop if the readiness check fails. After the
+[manual bootstrap](../README.md#deploy-from-github-actions), inspect the
+deployed revision and controller status with the same kubeconfig.
+
+```sh
+kubectl -n argocd get applications.argoproj.io
+kubectl -n kyverno get deployments
+```
+
+Deploy changes through the workflow so Argo CD retains ownership of policies.
 
 Scope admission rules to application namespaces and test with compliant and
 non-compliant workloads before expanding enforcement. Native
