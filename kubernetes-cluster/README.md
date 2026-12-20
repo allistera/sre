@@ -14,19 +14,18 @@ bootstrapped node identity.
 The cluster uses the Regular release channel and a separately managed
 `primary` pool. Creating it without a default pool requires
 [GKE 1.36.4-gke.1469000 or later](https://registry.terraform.io/providers/hashicorp/google/8.12.0/docs/resources/container_cluster#initial_node_count).
-The pool defaults to one `e2-micro` worker per zone, normally three workers
+The pool defaults to one `e2-medium` worker per zone, normally three workers
 across the [regional cluster](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters).
 Review `nodes_per_zone` and `machine_type` before applying. Worker VMs incur
 charges while idle. The pool uses automatic repairs and upgrades, a fixed
 node count and Workload Identity Federation for GKE.
 
-Each [shared-core e2-micro](https://docs.cloud.google.com/compute/docs/general-purpose-machines#e2-shared-core)
-has 1 GB of memory and 0.25 sustained vCPU.
+Each [shared-core e2-medium](https://docs.cloud.google.com/compute/docs/general-purpose-machines#e2-shared-core)
+has 4 GB of memory.
 [GKE reserves part of each node](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/plan-node-sizes)
 for system components. Check for pending Pods, evictions and OOM kills during
-Argo CD and Kyverno startup. If memory is tight, set `machine_type` to
-`e2-small` or larger. GitHub Actions uses the Terraform default. Existing
-local `terraform.tfvars` overrides take precedence for local runs.
+Argo CD and Kyverno startup. GitHub Actions uses the Terraform default.
+Existing local `terraform.tfvars` overrides take precedence for local runs.
 
 The module creates a dedicated VPC, a subnet with Private Google Access,
 a Cloud Router and Cloud NAT for outbound connections from private nodes.
