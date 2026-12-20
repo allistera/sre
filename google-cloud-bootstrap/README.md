@@ -28,12 +28,13 @@ need project IAM administration. Treat edits to the workflow, bootstrap and
 App of Apps definitions as privileged changes.
 
 In **Settings → Environments**, restrict all three workflow environments to
-the branch `main` using a custom branch policy. Require `allistera` as the
-sole reviewer for `terraform-apply` and `kubernetes-deployer`, allow self-review
-for this single-owner project and disable administrator bypass. Leave
-`terraform-plan` without a reviewer for scheduled reads. Keep these protections
-in place after setup. The configuration helper checks them before publishing
-the repository variables.
+the branch `main` using a custom branch policy and disable administrator
+bypass on all three. Only `terraform-apply` requires approval. Set `allistera`
+as its sole reviewer and allow self-review for this single-owner project.
+Leave `terraform-plan` and `kubernetes-deployer` without required reviewers.
+For an existing setup, remove the required reviewer from `kubernetes-deployer`
+so Argo CD bootstrap and sync run automatically after a successful `apply`.
+The configuration helper checks these settings before publishing variables.
 
 ## First setup
 

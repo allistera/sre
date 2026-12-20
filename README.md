@@ -26,14 +26,16 @@ again to restore previous definitions.
 2. In **Actions → Kubernetes plan, apply and destroy**, run the workflow on
    `main` as `allistera`. The default `plan` operation checks the proposed
    infrastructure changes without applying them.
-3. Choose `apply` for a rollout. Read the **Review cluster plan** job
-   summary before approving `terraform-apply`. Logs show resource actions and
+3. Choose `apply` for a rollout. Read the **Review cluster plan** summary
+   before approving **Apply approved cluster plan** (`terraform-apply`).
+   This is the only approval. Logs show resource actions and
    changed field names. Inspect the corresponding code for values. The
    approved job creates a fresh plan and refuses to apply if its inputs,
    resource changes, outputs or backend bucket differ. No binary plan or
    state is uploaded to GitHub. `apply` blocks deletes and replacements.
-4. After Terraform succeeds, approve `kubernetes-deployer` to check the API and
-   worker nodes, install Argo CD and sync the applications. The CLI uses
+4. After Terraform succeeds, **Bootstrap Argo CD and sync applications**
+   runs automatically. It checks the API and worker nodes, installs or
+   upgrades Argo CD and syncs the applications. The CLI uses
    `--core` with a temporary kubeconfig. The server stays internal.
 
 Each cloud job uses a separate protected GitHub Environment and Google
