@@ -34,6 +34,10 @@ kubectl -n monitoring get deployments,prometheus
 - For `policies`, check Kyverno CRDs, admission controller availability
   and the failing server-side dry run. Confirm that controller probes
   resolve to the HTTPS port.
+- For Grafana, check the `monitoring-grafana` Deployment and confirm that
+  the `sre-dashboards` ConfigMap and `sre-grafana-admin` Secret exist in
+  `monitoring`. Use the [access guide](operations.md#inspect-metrics-and-dashboards)
+  to check the SRE folder and confirm the cluster health panels show data.
 - For `observability`, check the PrometheusRule CRD, operator, metrics
   exporter and Prometheus availability. Inspect the [alert runbook](replicas.md).
 

@@ -62,11 +62,12 @@ class MonitoringLoader(yaml.SafeLoader):
 MonitoringLoader.add_constructor("tag:yaml.org,2002:value", MonitoringLoader.construct_scalar)
 
 
-def check_monitoring(work, manifest):
+def check_monitoring(work, manifest, dashboards):
     objects = {(o["kind"], o["metadata"]["name"]): o
                for o in yaml.load_all(manifest.read_text(), Loader=MonitoringLoader) if o}
     prom = objects["Prometheus", "monitoring"]["spec"]
     monitor = objects["ServiceMonitor", "monitoring-kube-state-metrics"]
+    check_dashboards(work, objects, dashboards)
 
     def check_selector(prefix, obj):
         metadata = obj["metadata"]
@@ -96,13 +97,47 @@ def check_monitoring(work, manifest):
         write_schema(work, crd["spec"], "v1")
 
 
-def check_dashboards(work):
+def check_dashboards(work, objects, dashboards):
+    name = "monitoring-grafana"
+    service = objects["Service", name]["spec"]
+    if service["type"] != "ClusterIP" or service["ports"][0]["port"] != 80:
+        raise SystemExit("Grafana requires an internal service on port 80")
+    pod = objects["Deployment", name]["spec"]["template"]["spec"]
+    grafana = next(c for c in pod["containers"] if c["name"] == "grafana")
+    refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in grafana["env"]
+            if e["name"] in ("GF_SECURITY_ADMIN_USER", "GF_SECURITY_ADMIN_PASSWORD")}
+    for key in ("user", "password"):
+        if refs["GF_SECURITY_ADMIN_" + key.upper()] != {
+                "name": "sre-grafana-admin", "key": "admin-" + key}:
+            raise SystemExit("Grafana must use the deployment-managed admin Secret")
+
+    config = objects["ConfigMap", name]["data"]
+    source, = yaml.safe_load(config["datasources.yaml"])["datasources"]
+    if source["type"] != "prometheus" or source["url"] != "http://monitoring-prometheus:9090":
+        raise SystemExit("Grafana must query the cluster Prometheus service")
+    provider, = yaml.safe_load(config["dashboardproviders.yaml"])["providers"]
+    mount = next(m for m in grafana["volumeMounts"] if m["mountPath"] == provider["options"]["path"])
+    volume = next(v for v in pod["volumes"] if v["name"] == mount["name"])
+    boards = yaml.safe_load(dashboards.read_text())
+    if (boards["kind"] != "ConfigMap" or boards["metadata"]["namespace"] != "monitoring"
+            or boards["metadata"]["name"] != volume["configMap"]["name"]):
+        raise SystemExit("Grafana must mount the dashboard ConfigMap")
+
+    paths = sorted(Path("dashboards").glob("*.json"))
+    if set(boards["data"]) != {path.name for path in paths}:
+        raise SystemExit("Dashboard ConfigMap must match the JSON files in dashboards/")
     queries = []
-    for path in sorted(Path("dashboards").glob("*.json")):
-        board = json.loads(path.read_text())
+    for path in paths:
+        board = json.loads(boards["data"][path.name])
+        expected = path.read_text().replace("${DS_PROMETHEUS}", source["uid"])
+        if board != json.loads(expected):
+            raise SystemExit(f"Incorrectly provisioned dashboard: {path}")
         if board["uid"] != "sre-" + path.stem or not board["panels"]:
             raise SystemExit(f"Invalid dashboard: {path}")
         for panel in board["panels"]:
+            for item in [panel, *panel["targets"]]:
+                if item["datasource"]["uid"] != source["uid"]:
+                    raise SystemExit(f"Unknown data source in {path}")
             for target in panel["targets"]:
                 queries.append({"record": f"panel_{len(queries)}", "expr": target["expr"]})
     if not queries:
@@ -148,8 +183,12 @@ def validate(work):
         manifests[name] = upstream(work, chart["chart"], chart["repoURL"],
                                    chart["targetRevision"], name, path)
     check_kyverno(work, manifests["kyverno"])
-    check_monitoring(work, manifests["monitoring"])
-    check_dashboards(work)
+    dashboard_source = apps["monitoring"]["sources"][1]
+    if dashboard_source.get("path") != "dashboards":
+        raise SystemExit("Monitoring must deploy the dashboard chart")
+    manifests["dashboards"] = work / "dashboards.yaml"
+    render(dashboard_source["path"], "monitoring", manifests["dashboards"])
+    check_monitoring(work, manifests["monitoring"], manifests["dashboards"])
     server = yaml.safe_load(Path("sample/server.yaml").read_text())["data"]["server.py"]
     compile(server, "server.py", "exec")
 
@@ -182,6 +221,6 @@ if __name__ == "__main__":
         validate(work)
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
-            for name in ("root", "children", "argocd", "kyverno", "monitoring"):
+            for name in ("root", "children", "argocd", "kyverno", "monitoring", "dashboards"):
                 manifest = work / f"{name}.yaml"
                 (args.output / manifest.name).write_bytes(manifest.read_bytes())

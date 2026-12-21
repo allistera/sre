@@ -5,7 +5,53 @@ cleanPrometheusOperatorObjectNames: true
 defaultRules:
   create: false
 grafana:
-  enabled: false
+  enabled: true
+  defaultDashboardsEnabled: false
+  admin:
+    existingSecret: sre-grafana-admin
+  service:
+    type: ClusterIP
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+  testFramework:
+    enabled: false
+  # Mount only the reviewed configuration. No Kubernetes API access needed.
+  automountServiceAccountToken: false
+  serviceAccount:
+    autoMount: false
+  rbac:
+    create: false
+  sidecar:
+    dashboards:
+      enabled: false
+    datasources:
+      enabled: false
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://monitoring-prometheus:9090
+          isDefault: true
+          jsonData:
+            timeInterval: 30s
+  dashboardsConfigMaps:
+    sre: sre-dashboards
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: sre
+          folder: SRE
+          type: file
+          updateIntervalSeconds: 30
+          options:
+            path: /var/lib/grafana/dashboards/sre
 alertmanager:
   enabled: true
   alertmanagerSpec:

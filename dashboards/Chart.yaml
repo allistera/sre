@@ -1,0 +1,5 @@
+---
+apiVersion: v2
+name: sre-dashboards
+description: SRE dashboards for the in-cluster Prometheus data source
+version: 0.1.0
