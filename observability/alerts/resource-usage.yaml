@@ -1,0 +1,52 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: resource-usage
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: resource-usage
+      interval: 5m
+      rules:
+        - record: sre:worker_hours:30d
+          expr: >-
+            sum(count_over_time(kube_node_info[30d])) / 120
+        - record: sre:request_utilisation:ratio
+          expr: >-
+            sum by (pod, container)
+            (rate(container_cpu_usage_seconds_total{namespace="default",container!="",container!="POD"}[5m]))
+            / (sum by (pod, container) (
+            kube_pod_container_resource_requests{namespace="default",resource="cpu"}
+            ) > 0)
+          labels:
+            resource: cpu
+        - record: sre:request_utilisation:ratio
+          expr: >-
+            sum by (pod, container)
+            (container_memory_working_set_bytes{namespace="default",container!="",container!="POD"})
+            / (sum by (pod, container) (
+            kube_pod_container_resource_requests{namespace="default",resource="memory"}
+            ) > 0)
+          labels:
+            resource: memory
+        - alert: ReviewResourceRequests
+          expr: >-
+            max_over_time(sre:request_utilisation:ratio[6h]) < 0.25
+          for: 6h
+          labels:
+            severity: info
+          annotations:
+            summary: >-
+              Peak use below 25% of requests. Review sizing before reducing.
+        - alert: ReviewHeadroom
+          expr: >-
+            avg_over_time(sre:request_utilisation:ratio[1h]) > 0.9
+          for: 1h
+          labels:
+            severity: info
+          annotations:
+            summary: >-
+              Usage near or above requests. Check throttling and headroom.

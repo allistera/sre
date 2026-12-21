@@ -2,25 +2,105 @@
 fullnameOverride: monitoring
 cleanPrometheusOperatorObjectNames: true
 
-# Collect only the workload metrics needed by the readiness alerts.
 defaultRules:
   create: false
 grafana:
   enabled: false
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    # The operator uses a no-op receiver until this Secret exists.
+    useExistingSecret: true
+    configSecret: sre-email
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
 nodeExporter:
   enabled: false
-kubernetesServiceMonitors:
+
+# Only scrape the kubelet for container utilisation on managed GKE.
+kubeApiServer:
   enabled: false
+kubeControllerManager:
+  enabled: false
+coreDns:
+  enabled: false
+kubeDns:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubelet:
+  namespace: monitoring
+  serviceMonitor:
+    authorization: null
+    scrapeClass: kubelet
+    probes: false
+    resource: false
+    kubelet: false
+    cAdvisor: true
 
 kube-state-metrics:
-  namespaces: default
-  collectors: [deployments, statefulsets]
+  collectors: [deployments, statefulsets, pods, nodes, jobs]
+  metricLabelsAllowlist:
+    - deployments=[owner,app.kubernetes.io/name]
+    - statefulsets=[owner,app.kubernetes.io/name]
   resources:
     requests:
       cpu: 25m
       memory: 64Mi
+  rbac:
+    extraRules:
+      - apiGroups: [argoproj.io]
+        resources: [applications]
+        verbs: [list, watch]
+      - apiGroups: [wgpolicyk8s.io]
+        resources: [policyreports]
+        verbs: [list, watch]
+  customResourceState:
+    enabled: true
+    config:
+      kind: CustomResourceStateMetrics
+      spec:
+        resources:
+          - groupVersionKind:
+              group: argoproj.io
+              version: v1alpha1
+              kind: Application
+            metricNamePrefix: sre
+            metrics:
+              - name: application
+                help: Argo CD application status.
+                each:
+                  type: Info
+                  info:
+                    labelsFromPath:
+                      application: [metadata, name]
+                      health: [status, health, status]
+                      sync: [status, sync, status]
+          - groupVersionKind:
+              group: wgpolicyk8s.io
+              version: v1alpha2
+              kind: PolicyReport
+            metricNamePrefix: sre
+            labelsFromPath:
+              workload: [scope, name]
+              resource_kind: [scope, kind]
+              workload_namespace: [metadata, namespace]
+            metrics:
+              - name: policy
+                help: Policy status by workload.
+                each:
+                  type: Info
+                  info:
+                    path: [results]
+                    labelsFromPath:
+                      policy: [policy]
+                      result: [result]
 
 prometheusOperator:
   namespaces:
@@ -28,8 +108,8 @@ prometheusOperator:
     additional: [default]
   prometheusInstanceNamespaces: [monitoring]
   kubeletService:
-    enabled: false
-  # Avoid installing cluster-wide admission webhooks and certificate hooks.
+    enabled: true
+    namespace: monitoring
   admissionWebhooks:
     enabled: false
   tls:
@@ -43,20 +123,44 @@ prometheus:
   serviceAccount:
     createTokenSecret: false
   prometheusSpec:
-    retention: 24h
+    scrapeInterval: 30s
+    retention: 32d
+    retentionSize: 4GB
     resources:
       requests:
         cpu: 100m
-        memory: 256Mi
+        memory: 384Mi
     ruleNamespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: default
     ruleSelector:
       matchLabels:
         release: monitoring
+    scrapeClasses:
+      - name: kubelet
+        authorization:
+          credentialsFile: /var/run/secrets/kubernetes.io/serviceaccount/token
     serviceMonitorNamespaceSelector: &monitoring
       matchLabels:
         kubernetes.io/metadata.name: monitoring
     podMonitorNamespaceSelector: *monitoring
     probeNamespaceSelector: *monitoring
     scrapeConfigNamespaceSelector: *monitoring
+
+extraManifests:
+  - apiVersion: monitoring.coreos.com/v1
+    kind: ServiceMonitor
+    metadata:
+      name: sample
+      namespace: monitoring
+      labels:
+        release: monitoring
+    spec:
+      namespaceSelector:
+        matchNames: [default]
+      selector:
+        matchLabels:
+          app: sample
+      endpoints:
+        - port: http
+          interval: 30s
