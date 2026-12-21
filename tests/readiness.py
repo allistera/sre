@@ -3,18 +3,37 @@
 # ///
 """Exercise report gates and negative rollout paths without cluster access."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path("scripts").resolve()))
 
-from scorecard import WEIGHTS, report
+from scorecard import WEIGHTS, read_results, report
 from smoke import apps_ready, audit_probe, nodes_ready, reports_ok
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_same_name_in_two_kinds(self):
+        check = ("Deployment", "api", "require-minimum-replicas")
+        excluded = {"RESOURCE": "v1/Service/default/api", "POLICY": check[2],
+                    "RESULT": "Pass", "REASON": "Excluded", "RULE": ""}
+        evaluated = dict(excluded, RESOURCE="apps/v1/Deployment/default/api",
+                         REASON="Ok", RULE="validation")
+        autogen = dict(excluded, RESOURCE=evaluated["RESOURCE"])
+        result = CompletedProcess([], 0, json.dumps([excluded, autogen, evaluated], indent=2))
+        self.assertTrue(read_results(result, {check})[check[:2]][check[2]])
+        with self.assertRaises(SystemExit):
+            read_results(CompletedProcess([], 0, json.dumps([autogen], indent=2)), {check})
+        with self.assertRaises(SystemExit):
+            read_results(result, {("Service", "api", check[2])})
+        evaluated.update(RESULT="Fail", REASON="Want pass, got fail")
+        failure = CompletedProcess([], 1, json.dumps([excluded, evaluated], indent=2))
+        self.assertFalse(read_results(failure, {check})[check[:2]][check[2]])
+
     def test_threshold_and_critical_override(self):
         policies = {k: (Path("policies", k, k + ".yaml"),
                         {"validations": [{"message": "fix"}]}) for k in WEIGHTS}
