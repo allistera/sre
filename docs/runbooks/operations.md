@@ -28,7 +28,8 @@ If probes time out, compare Pod restarts and node pressure with
 that disconnected during a response. Only failed writes on `/` and
 `/synthetic` count toward `sample_errors_total`. The server handles
 connections concurrently with a five-second socket timeout. Probes have
-three seconds to respond and the startup probe allows twelve attempts.
+three seconds to respond. The startup probe waits five seconds for Python
+to bind its socket, then allows twelve attempts.
 
 Change the ConfigMap name and matching volume reference when changing
 the embedded server so that Kubernetes rolls out the new code.
