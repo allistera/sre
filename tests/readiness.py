@@ -4,16 +4,61 @@
 """Exercise report gates and negative rollout paths without cluster access."""
 
 import json
+import socket
 import sys
 import unittest
+from http.client import HTTPConnection
 from pathlib import Path
 from subprocess import CompletedProcess
+from threading import Thread
 from unittest.mock import patch
+
+import yaml
 
 sys.path.insert(0, str(Path("scripts").resolve()))
 
 from scorecard import WEIGHTS, read_results, report
 from smoke import apps_ready, audit_probe, nodes_ready, reports_ok
+
+
+class SampleServerTest(unittest.TestCase):
+    def setUp(self):
+        config = yaml.safe_load(Path("sample/server.yaml").read_text())
+        namespace = {"__name__": "sample"}
+        exec(compile(config["data"]["server.py"], "server.py", "exec"), namespace)
+        self.handler = namespace["Handler"]
+        self.counts = namespace["counts"]
+        self.server = namespace["ThreadingHTTPServer"]
+
+    def test_disconnects_preserve_application_error_counts(self):
+        for path in ("/live", "/metrics", "/", "/synthetic"):
+            client, peer = socket.socketpair()
+            with peer:
+                with client:
+                    client.sendall(f"GET {path} HTTP/1.0\r\n\r\n".encode())
+                self.handler(peer, ("localhost", 0), None)
+        self.assertEqual(self.counts["disconnects"], 4)
+        self.assertEqual(self.counts["requests"], 2)
+        self.assertEqual(self.counts["errors"], 2)
+        self.assertEqual(self.counts["external"], 1)
+
+    def test_incomplete_request_does_not_block_probes(self):
+        with self.server(("127.0.0.1", 0), self.handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with socket.create_connection(server.server_address) as slow:
+                    slow.sendall(b"GET / HTTP/1.0\r\n")
+                    for path, expected in (("/live", b"ok"), ("/synthetic", b"sample ready\n")):
+                        conn = HTTPConnection(*server.server_address, timeout=2)
+                        try:
+                            conn.request("GET", path)
+                            self.assertEqual(conn.getresponse().read(), expected)
+                        finally:
+                            conn.close()
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 class ReadinessTest(unittest.TestCase):

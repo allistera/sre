@@ -23,6 +23,13 @@ and visit the root path on port 8080.
 kubectl -n default port-forward svc/sample 8080:8080
 ```
 
+If probes time out, compare Pod restarts and node pressure with
+`sample_disconnects_total`. This counter includes probes and scrapers
+that disconnected during a response. Only failed writes on `/` and
+`/synthetic` count toward `sample_errors_total`. The server handles
+connections concurrently with a five-second socket timeout. Probes have
+three seconds to respond and the startup probe allows twelve attempts.
+
 Change the ConfigMap name and matching volume reference when changing
 the embedded server so that Kubernetes rolls out the new code.
 

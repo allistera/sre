@@ -2,16 +2,28 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: sample-server
+  name: sample-server-v2
   namespace: default
 data:
   server.py: |
     import time
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Lock
 
-    counts = {"requests": 0, "errors": 0, "slow": 0, "external": 0}
+    counts = dict(requests=0, errors=0, slow=0, external=0, disconnects=0)
+    lock = Lock()
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 5
+
+        def handle(self):
+            try:
+                super().handle()
+            except (BrokenPipeError, ConnectionResetError):
+                # A probe or scraper may close before the response arrives.
+                with lock:
+                    counts["disconnects"] += 1
+
         def log_message(self, *args):
             pass
 
@@ -25,23 +37,32 @@ data:
 
         def do_GET(self):
             if self.path == "/metrics":
+                with lock:
+                    snapshot = counts.copy()
                 self.reply(200, "".join(
                     f"# TYPE sample_{key}_total counter\n"
                     f"sample_{key}_total {value}\n"
-                    for key, value in counts.items()))
+                    for key, value in snapshot.items()))
             elif self.path == "/live":
                 self.reply(200, "ok")
             elif self.path in ("/", "/synthetic"):
                 start = time.monotonic()
+                failed = False
                 try:
                     self.reply(200, "sample ready\n")
                 except OSError:
-                    counts["errors"] += 1
+                    failed = True
+                    raise
                 finally:
-                    counts["requests"] += 1
-                    counts["external"] += self.path == "/"
-                    counts["slow"] += time.monotonic() - start > 0.5
+                    elapsed = time.monotonic() - start
+                    with lock:
+                        counts["requests"] += 1
+                        counts["errors"] += failed
+                        counts["external"] += self.path == "/"
+                        counts["slow"] += elapsed > 0.5
             else:
                 self.reply(404, "unknown path")
 
-    HTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
+    if __name__ == "__main__":
+        with ThreadingHTTPServer(("0.0.0.0", 8080), Handler) as server:
+            server.serve_forever()
