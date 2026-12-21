@@ -1,6 +1,7 @@
 # Policy catalogue
 
-All 16 Kyverno ValidatingPolicies audit creates and updates in `default`.
+The 32 Kyverno ValidatingPolicies and one ImageValidatingPolicy audit
+creates and updates in `default`.
 They use `Audit` with `failurePolicy: Ignore`. Violations do not block
 admission. Background scans also check existing workloads. Check controller
 health before interpreting an empty report.
@@ -67,6 +68,39 @@ list access to PodDisruptionBudgets. Review the budget thresholds separately.
 check Deployment and StatefulSet metadata. Set `app.kubernetes.io/name`,
 `owner` and `environment` to non-empty values so responders can identify
 the application, team and environment.
+
+## Additional audit checks
+
+| Policy | Remediation |
+| --- | --- |
+| `disallow-privileged` | Disable privileged containers. |
+| `require-read-only-root` | Use read-only roots and writable mounts. |
+| `restrict-host-namespaces` | Disable host PID, IPC and networking. |
+| `require-seccomp` | Set RuntimeDefault or Localhost seccomp. |
+| `require-graceful-termination` | Allow at least 15 seconds to shut down. |
+| `require-rolling-updates` | Use RollingUpdate on Deployments. |
+| `require-startup-probe` | Pair liveness checks with startup probes. |
+| `validate-hpa` | Set minimum two, scaling headroom and metrics. |
+| `validate-pdb` | Protect at least one or 50%, or allow at most one or 50%. |
+| `limit-request-ratios` | Limit CPU and memory to 5x requests or less. |
+| `validate-resource-quota` | Set positive CPU and memory quota ceilings. |
+| `approved-registries` | Use Docker Library or ghcr.io/allistera images. |
+| `verify-signed-images` | Publish signed GHCR images from trusted CI. |
+| `require-default-deny` | Select Pods with a two-way default deny policy. |
+| `require-ingress-tls` | Bind each named host to a TLS secret. |
+| `require-cost-centre` | Set the cost-centre label. |
+| `require-version` | Set app.kubernetes.io/version. |
+
+The quota check evaluates submitted quotas. It does not impose a quota on
+the shared namespace. The network check looks for a separate default-deny
+policy. Other policies can allow traffic. Verify enforcement in the cluster.
+
+The [signature policy](../policies/supply-chain/verify-signed-images.yaml)
+checks project GHCR images against a proposed GitHub Actions publisher
+identity on main. No publishing workflow is installed. Review the exact
+identity before publishing and test registry and transparency log access.
+The Docker Library sample uses digest pinning only. Offline CI validates
+the signature policy schema and does not claim to verify a live signature.
 
 ## Inspect reports
 

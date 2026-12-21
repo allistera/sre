@@ -22,7 +22,24 @@ policies:
   - ../../policies/networking/restrict-service-exposure.yaml
   - ../../policies/security/disallow-privilege-escalation.yaml
   - ../../policies/security/require-non-root.yaml
+  - ../../policies/governance/require-cost-centre.yaml
+  - ../../policies/governance/require-version.yaml
+  - ../../policies/networking/require-default-deny.yaml
+  - ../../policies/networking/require-ingress-tls.yaml
+  - ../../policies/reliability/require-graceful-termination.yaml
+  - ../../policies/reliability/require-rolling-updates.yaml
+  - ../../policies/reliability/require-startup-probe.yaml
+  - ../../policies/reliability/validate-hpa.yaml
+  - ../../policies/reliability/validate-pdb.yaml
+  - ../../policies/resources/limit-request-ratios.yaml
+  - ../../policies/resources/validate-resource-quota.yaml
+  - ../../policies/security/disallow-privileged.yaml
+  - ../../policies/security/require-read-only-root.yaml
+  - ../../policies/security/require-seccomp.yaml
+  - ../../policies/security/restrict-host-namespaces.yaml
+  - ../../policies/supply-chain/approved-registries.yaml
 resources:
+  - additional.yaml
   - compliant/service.yaml
   - non-compliant/service.yaml
   - compliant/deployment.yaml
@@ -311,6 +328,246 @@ results:
     resources: [unready]
     result: fail
   - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-cost-centre
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-cost-centre
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-cost-centre
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-version
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-version
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-version
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-default-deny
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-default-deny
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-default-deny
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-ingress-tls
+    isValidatingPolicy: true
+    kind: Ingress
+    resources: [ready-ingresses]
+    result: pass
+  - policy: require-ingress-tls
+    isValidatingPolicy: true
+    kind: Ingress
+    resources: [risky-ingresses]
+    result: fail
+  - policy: require-ingress-tls
+    isValidatingPolicy: true
+    kind: Ingress
+    resources: [ignored-ingresses]
+    result: skip
+  - policy: require-graceful-termination
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-graceful-termination
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-graceful-termination
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-rolling-updates
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-rolling-updates
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-rolling-updates
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-startup-probe
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-startup-probe
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-startup-probe
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: validate-hpa
+    isValidatingPolicy: true
+    kind: HorizontalPodAutoscaler
+    resources: [ready-horizontalpodautoscalers]
+    result: pass
+  - policy: validate-hpa
+    isValidatingPolicy: true
+    kind: HorizontalPodAutoscaler
+    resources: [risky-horizontalpodautoscalers]
+    result: fail
+  - policy: validate-hpa
+    isValidatingPolicy: true
+    kind: HorizontalPodAutoscaler
+    resources: [ignored-horizontalpodautoscalers]
+    result: skip
+  - policy: validate-pdb
+    isValidatingPolicy: true
+    kind: PodDisruptionBudget
+    resources: [ready-poddisruptionbudgets]
+    result: pass
+  - policy: validate-pdb
+    isValidatingPolicy: true
+    kind: PodDisruptionBudget
+    resources: [risky-poddisruptionbudgets]
+    result: fail
+  - policy: validate-pdb
+    isValidatingPolicy: true
+    kind: PodDisruptionBudget
+    resources: [ignored-poddisruptionbudgets]
+    result: skip
+  - policy: limit-request-ratios
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: limit-request-ratios
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: limit-request-ratios
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: validate-resource-quota
+    isValidatingPolicy: true
+    kind: ResourceQuota
+    resources: [ready-resourcequotas]
+    result: pass
+  - policy: validate-resource-quota
+    isValidatingPolicy: true
+    kind: ResourceQuota
+    resources: [risky-resourcequotas]
+    result: fail
+  - policy: validate-resource-quota
+    isValidatingPolicy: true
+    kind: ResourceQuota
+    resources: [ignored-resourcequotas]
+    result: skip
+  - policy: disallow-privileged
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: disallow-privileged
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: disallow-privileged
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-read-only-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-read-only-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-read-only-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-seccomp
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-seccomp
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: require-seccomp
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: restrict-host-namespaces
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: restrict-host-namespaces
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: restrict-host-namespaces
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: approved-registries
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: approved-registries
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [risky]
+    result: fail
+  - policy: approved-registries
     isValidatingPolicy: true
     kind: Deployment
     resources: [ignored]

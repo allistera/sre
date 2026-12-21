@@ -1,0 +1,27 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: validate-pdb
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [policy]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [poddisruptionbudgets]
+  validations:
+    - expression: >-
+        (has(object.spec.minAvailable) &&
+          string(object.spec.minAvailable).matches(
+            '^([1-9][0-9]*|[5-9][0-9]%|100%)$')) ||
+        (has(object.spec.maxUnavailable) &&
+          string(object.spec.maxUnavailable).matches(
+            '^(0|1|[0-9]%|[1-4][0-9]%|50%)$'))
+      message: >-
+        Keep one or 50% available, or allow one or 50% unavailable at most.

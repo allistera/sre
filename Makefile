@@ -2,17 +2,17 @@ SHELL := /bin/bash
 TF_ROOTS := infrastructure/bootstrap infrastructure/gke
 
 .PHONY: check lint lint-repo lint-docs validate validate-terraform validate-apps \
-        render test test-automation test-terraform test-policies test-alerts
+        render test test-automation test-terraform test-policies test-alerts scorecard
 
 check: lint validate test
 lint: lint-repo lint-docs validate-terraform validate-apps
 validate: validate-terraform validate-apps
-test: test-automation test-terraform test-policies test-alerts
+test: test-automation test-terraform test-policies test-alerts scorecard
 
 lint-repo:
 	shopt -s nullglob; go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.{yml,yaml}
 	pipx run --spec yamllint==1.38.0 yamllint --strict \
-		.github/workflows .github/dependabot.yml platform policies observability tests
+		.github/workflows .github/dependabot.yml platform policies observability sample tests
 	bash -n infrastructure/bootstrap/configure-github.sh
 	bash -n scripts/install_tools.sh
 
@@ -39,6 +39,7 @@ render:
 
 test-automation:
 	PYTHONPATH=scripts python3 -m unittest discover -s tests/automation
+	pipx run tests/readiness.py
 
 test-terraform: validate-terraform
 	@set -e; for root in $(TF_ROOTS); do terraform -chdir="$$root" test; done
@@ -48,3 +49,6 @@ test-policies:
 
 test-alerts:
 	pipx run scripts/test_alerts.py
+
+scorecard:
+	pipx run scripts/scorecard.py

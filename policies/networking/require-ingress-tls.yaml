@@ -1,0 +1,25 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-ingress-tls
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [ingresses]
+  validations:
+    - expression: >-
+        size(object.spec.?rules.orValue([])) > 0 &&
+        object.spec.rules.all(r, has(r.host) && r.host != '' &&
+          object.spec.?tls.orValue([]).exists(t,
+            t.?secretName.orValue('') != '' && r.host in t.?hosts.orValue([])))
+      message: >-
+        Configure a TLS secret for every named Ingress host.

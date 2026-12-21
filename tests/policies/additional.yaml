@@ -1,0 +1,142 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: risky
+  namespace: default
+spec:
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: risky
+  template:
+    metadata:
+      labels:
+        app: risky
+    spec:
+      hostPID: true
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: risky
+          image: example.org/api:1
+          securityContext:
+            privileged: true
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ready-ingresses
+  namespace: default
+spec:
+  rules:
+    - host: example.org
+  tls:
+    - hosts: [example.org]
+      secretName: example-tls
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: risky-ingresses
+  namespace: default
+spec:
+  rules: [{host: example.org}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ignored-ingresses
+  namespace: other
+spec:
+  rules: [{host: example.org}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ready-horizontalpodautoscalers
+  namespace: default
+spec:
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 60}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: risky-horizontalpodautoscalers
+  namespace: default
+spec:
+  minReplicas: 1
+  maxReplicas: 1
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ignored-horizontalpodautoscalers
+  namespace: other
+spec:
+  minReplicas: 1
+  maxReplicas: 1
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ready-poddisruptionbudgets
+  namespace: default
+spec:
+  minAvailable: 1
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: risky-poddisruptionbudgets
+  namespace: default
+spec:
+  maxUnavailable: 100%
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ignored-poddisruptionbudgets
+  namespace: other
+spec:
+  maxUnavailable: 100%
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ready-resourcequotas
+  namespace: default
+spec:
+  hard:
+    requests.cpu: "1"
+    limits.cpu: "2"
+    requests.memory: 1Gi
+    limits.memory: 2Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: risky-resourcequotas
+  namespace: default
+spec:
+  hard: {pods: "3"}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ignored-resourcequotas
+  namespace: other
+spec:
+  hard: {pods: "3"}

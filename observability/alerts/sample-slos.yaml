@@ -1,0 +1,132 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sample-slos
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: sample-slos
+      interval: 1m
+      rules:
+        - record: sre:sample_available
+          expr: >-
+            max(up{service="sample",namespace="default"}) or vector(0)
+        - record: sre:burn_rate:5m
+          expr: >-
+            (1 - avg_over_time(sre:sample_available[5m])) / 0.001
+          labels:
+            slo: availability
+        - record: sre:burn_rate:5m
+          expr: >-
+            sum(increase(sample_slow_total{service="sample"}[5m])) /
+            (sum(increase(sample_requests_total{service="sample"}[5m])) > 0) /
+            0.05
+          labels:
+            slo: latency
+        - record: sre:burn_rate:5m
+          expr: >-
+            sum(increase(sample_errors_total{service="sample"}[5m])) /
+            (sum(increase(sample_requests_total{service="sample"}[5m])) > 0) /
+            0.005
+          labels:
+            slo: success
+        - record: sre:burn_rate:1h
+          expr: >-
+            (1 - avg_over_time(sre:sample_available[1h])) / 0.001
+          labels:
+            slo: availability
+        - record: sre:burn_rate:1h
+          expr: >-
+            sum(increase(sample_slow_total{service="sample"}[1h])) /
+            (sum(increase(sample_requests_total{service="sample"}[1h])) > 0) /
+            0.05
+          labels:
+            slo: latency
+        - record: sre:burn_rate:1h
+          expr: >-
+            sum(increase(sample_errors_total{service="sample"}[1h])) /
+            (sum(increase(sample_requests_total{service="sample"}[1h])) > 0) /
+            0.005
+          labels:
+            slo: success
+        - record: sre:burn_rate:30m
+          expr: >-
+            (1 - avg_over_time(sre:sample_available[30m])) / 0.001
+          labels:
+            slo: availability
+        - record: sre:burn_rate:30m
+          expr: >-
+            sum(increase(sample_slow_total{service="sample"}[30m])) /
+            (sum(increase(sample_requests_total{service="sample"}[30m])) > 0)
+            / 0.05
+          labels:
+            slo: latency
+        - record: sre:burn_rate:30m
+          expr: >-
+            sum(increase(sample_errors_total{service="sample"}[30m])) /
+            (sum(increase(sample_requests_total{service="sample"}[30m])) > 0)
+            / 0.005
+          labels:
+            slo: success
+        - record: sre:burn_rate:6h
+          expr: >-
+            (1 - avg_over_time(sre:sample_available[6h])) / 0.001
+          labels:
+            slo: availability
+        - record: sre:burn_rate:6h
+          expr: >-
+            sum(increase(sample_slow_total{service="sample"}[6h])) /
+            (sum(increase(sample_requests_total{service="sample"}[6h])) > 0) /
+            0.05
+          labels:
+            slo: latency
+        - record: sre:burn_rate:6h
+          expr: >-
+            sum(increase(sample_errors_total{service="sample"}[6h])) /
+            (sum(increase(sample_requests_total{service="sample"}[6h])) > 0) /
+            0.005
+          labels:
+            slo: success
+        - record: sre:burn_rate:30d
+          expr: >-
+            (1 - avg_over_time(sre:sample_available[30d])) / 0.001
+          labels:
+            slo: availability
+        - record: sre:burn_rate:30d
+          expr: >-
+            sum(increase(sample_slow_total{service="sample"}[30d])) /
+            (sum(increase(sample_requests_total{service="sample"}[30d])) > 0)
+            / 0.05
+          labels:
+            slo: latency
+        - record: sre:burn_rate:30d
+          expr: >-
+            sum(increase(sample_errors_total{service="sample"}[30d])) /
+            (sum(increase(sample_requests_total{service="sample"}[30d])) > 0)
+            / 0.005
+          labels:
+            slo: success
+        - record: sre:error_budget_remaining:ratio
+          expr: >-
+            1 - sre:burn_rate:30d
+        - alert: SampleFastBurn
+          expr: >-
+            sre:burn_rate:1h > 14.4 and sre:burn_rate:5m > 14.4
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: >-
+              Sample is consuming its monthly error budget at over 14.4x.
+        - alert: SampleSlowBurn
+          expr: >-
+            sre:burn_rate:6h > 6 and sre:burn_rate:30m > 6
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Sample is consuming its monthly error budget at over 6x.

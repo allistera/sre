@@ -1,0 +1,142 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-health
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: platform-health
+      interval: 1m
+      rules:
+        - alert: PodCrashLoop
+          expr: >-
+            max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m])
+            == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Container is repeatedly failing to start.
+        - alert: FrequentRestarts
+          expr: >-
+            increase(kube_pod_container_status_restarts_total[15m]) >= 3
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Container restarted at least three times in 15 minutes.
+        - alert: ContainerOOMKilled
+          expr: >-
+            kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}
+            == 1 and on(namespace,pod,container)
+            increase(kube_pod_container_status_restarts_total[10m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Container was killed for exceeding available memory.
+        - alert: PodUnschedulable
+          expr: >-
+            kube_pod_status_unschedulable == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Pod has no suitable worker.
+        - alert: NodeMemoryPressure
+          expr: >-
+            kube_node_status_condition{condition="MemoryPressure",status="true"}
+            == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Node reports memory pressure.
+        - alert: NodeDiskPressure
+          expr: >-
+            kube_node_status_condition{condition="DiskPressure",status="true"}
+            == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Node reports disk pressure.
+        - alert: JobFailed
+          expr: >-
+            kube_job_failed{condition="true"} == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Job reached a failed state.
+        - alert: ArgoUnhealthy
+          expr: >-
+            sre_application{health!="Healthy"} == 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Argo CD reports an unhealthy application.
+        - alert: ArgoOutOfSync
+          expr: >-
+            sre_application{sync!="Synced"} == 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Argo CD reports a sync mismatch.
+        - alert: PolicyViolation
+          expr: >-
+            sum by (policy, workload_namespace)
+            (sre_policy{result=~"fail|error"}) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Kyverno reported an audit violation or evaluation error.
+        - alert: ScrapeFailed
+          expr: >-
+            up == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Prometheus cannot scrape a target.
+        - alert: TelemetryMissing
+          expr: >-
+            absent(kube_node_info) or
+            absent(sample_requests_total{service="sample"}) or
+            absent(sre_application{application="sre"}) or
+            absent(sre_policy{workload="sample",resource_kind="Deployment"})
+            or absent(container_cpu_usage_seconds_total{namespace="default"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Expected node, application, policy or usage telemetry is
+              missing.
+        - alert: SampleIdle
+          expr: >-
+            sum(increase(sample_external_total[6h])) == 0 and
+            min(sre:sample_available) == 1
+          for: 6h
+          labels:
+            severity: info
+          annotations:
+            summary: >-
+              No non-probe requests for six hours. Review manual teardown.

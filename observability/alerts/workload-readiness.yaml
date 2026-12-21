@@ -1,0 +1,81 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: workload-readiness
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: workload-readiness
+      interval: 2m
+      rules:
+        - record: sre:policy_pass
+          expr: >-
+            min by (workload, resource_kind, policy) (
+            (sre_policy{workload_namespace="default",result="pass"} or
+            sre_policy{workload_namespace="default",result=~"fail|error"} * 0)
+            )
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"require-graceful-termination|require-liveness-probe|require-minimum-replicas|require-pdb|require-readiness-probe|require-rolling-updates|require-startup-probe|require-topology-spread|validate-probe-timeouts"}
+            ) * 30
+          labels:
+            category: reliability
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"limit-request-ratios|require-cpu-requests|require-memory-requests|require-resource-limits"}
+            ) * 20
+          labels:
+            category: resources
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"disallow-privilege-escalation|disallow-privileged|require-non-root|require-read-only-root|require-seccomp|restrict-host-namespaces"}
+            ) * 20
+          labels:
+            category: security
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"approved-registries|disallow-latest|require-image-digest"}
+            ) * 10
+          labels:
+            category: supply-chain
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"require-default-deny|require-network-policy"}
+            ) * 10
+          labels:
+            category: networking
+        - record: sre:readiness_points
+          expr: >-
+            avg by (workload, resource_kind) (
+            sre:policy_pass{policy=~"require-cost-centre|require-version|require-workload-labels"}
+            ) * 10
+          labels:
+            category: governance
+        - record: sre:workload_owner
+          expr: >-
+            label_replace(
+            kube_deployment_labels{namespace="default"},
+            "workload", "$1", "deployment", "(.+)")
+          labels:
+            resource_kind: Deployment
+        - record: sre:workload_owner
+          expr: >-
+            label_replace(
+            kube_statefulset_labels{namespace="default"},
+            "workload", "$1", "statefulset", "(.+)")
+          labels:
+            resource_kind: StatefulSet
+        - record: sre:readiness_score
+          expr: >-
+            sum by (workload, resource_kind) (sre:readiness_points)
+            * on (workload, resource_kind)
+            group_left (label_owner, label_app_kubernetes_io_name)
+            sre:workload_owner

@@ -58,6 +58,9 @@ jobs:
       TF_VAR_region: ${{ vars.GKE_REGION }}
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER_NAME }}
       TF_VAR_node_service_account: ${{ vars.GKE_NODE_SERVICE_ACCOUNT }}
+      MONTHLY_BUDGET_GBP: ${{ vars.MONTHLY_BUDGET_GBP }}
+      WORKER_GBP_HOUR: ${{ vars.WORKER_GBP_HOUR }}
+      PLATFORM_GBP_HOUR: ${{ vars.PLATFORM_GBP_HOUR }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       OPERATION: ${{ inputs.operation }}
       CONFIRMATION: ${{ inputs.confirmation }}
@@ -169,5 +172,10 @@ jobs:
             --version "$(cat chart-version)" --values values.yaml \
             --namespace argocd --create-namespace --wait --timeout 10m
           kubectl config set-context --current --namespace=argocd
-      - name: Sync the root, policies and observability applications
+      - name: Sync the root and all five applications
         run: python3 scripts/sync_apps.py "$GITHUB_SHA"
+      - name: Verify rollout and publish deployment report
+        run: pipx run scripts/smoke.py
+      - name: Summarise failure without dumping cluster logs
+        if: failure() && env.KUBECONFIG != ''
+        run: pipx run scripts/smoke.py --diagnostics

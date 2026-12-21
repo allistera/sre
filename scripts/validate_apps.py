@@ -37,6 +37,9 @@ def check_kyverno(work, manifest):
     crd = next(o for o in resources
                if o["metadata"]["name"] == "validatingpolicies.policies.kyverno.io")
     write_schema(work, crd["spec"], "v1")
+    image = next(o for o in resources
+                 if o["metadata"]["name"] == "imagevalidatingpolicies.policies.kyverno.io")
+    write_schema(work, image["spec"], "v1")
     deployments = {
         obj["metadata"]["name"]: obj["spec"]["template"]["spec"]
         for obj in resources if obj["kind"] == "Deployment"
@@ -73,7 +76,11 @@ def check_monitoring(work, manifest):
                 or not selector.items() <= metadata["labels"].items()):
             raise SystemExit(f"Prometheus does not select {metadata['name']}")
 
-    check_selector("serviceMonitor", monitor)
+    for (kind, _), obj in objects.items():
+        if kind == "ServiceMonitor":
+            check_selector("serviceMonitor", obj)
+    if objects["Alertmanager", "monitoring"]["spec"]["configSecret"] != "sre-email":
+        raise SystemExit("Missing email Secret reference")
     if not any(e["port"] == "http" and e.get("honorLabels")
                for e in monitor["spec"]["endpoints"]):
         raise SystemExit("Preserve the workload namespace on kube-state-metrics samples")
@@ -84,9 +91,25 @@ def check_monitoring(work, manifest):
         rules = work / "rules.yaml"
         rules.write_text(yaml.safe_dump(alerts["spec"]))
         subprocess.run(["promtool", "check", "rules", rules], check=True)
-    for plural in ("prometheuses", "servicemonitors", "prometheusrules"):
+    for plural in ("prometheuses", "servicemonitors", "prometheusrules", "alertmanagers"):
         crd = objects["CustomResourceDefinition", plural + ".monitoring.coreos.com"]
         write_schema(work, crd["spec"], "v1")
+
+
+def check_dashboards(work):
+    queries = []
+    for path in sorted(Path("dashboards").glob("*.json")):
+        board = json.loads(path.read_text())
+        if board["uid"] != "sre-" + path.stem or not board["panels"]:
+            raise SystemExit(f"Invalid dashboard: {path}")
+        for panel in board["panels"]:
+            for target in panel["targets"]:
+                queries.append({"record": f"panel_{len(queries)}", "expr": target["expr"]})
+    if not queries:
+        raise SystemExit("No dashboard queries")
+    rules = work / "dashboard-queries.yaml"
+    rules.write_text(yaml.safe_dump({"groups": [{"name": "dashboards", "rules": queries}]}))
+    subprocess.run(["promtool", "check", "rules", rules], check=True)
 
 
 def write_schema(work, spec, version):
@@ -107,7 +130,7 @@ def validate(work):
            f'{parameter["name"]}={parameter["value"]}')
     apps = {app["metadata"]["name"]: app["spec"]
             for app in yaml.safe_load_all(children.read_text())}
-    for name in ("policies", "observability"):
+    for name in ("policies", "observability", "sample"):
         child = apps[name]["source"]
         if child["path"] != name or child["targetRevision"] != revision:
             raise SystemExit(f"{name} must deploy its own directory at the reviewed revision")
@@ -126,6 +149,9 @@ def validate(work):
                                    chart["targetRevision"], name, path)
     check_kyverno(work, manifests["kyverno"])
     check_monitoring(work, manifests["monitoring"])
+    check_dashboards(work)
+    server = yaml.safe_load(Path("sample/server.yaml").read_text())["data"]["server.py"]
+    compile(server, "server.py", "exec")
 
     # The default registry omits CRDs and custom resources.
     url = (f"https://raw.githubusercontent.com/kubernetes/kubernetes/v{KUBERNETES}"
@@ -144,7 +170,7 @@ def validate(work):
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
                     "-schema-location", "default", argo, *manifests.values(), "policies", "observability",
-                    argocd / "projects.yaml", root, children], check=True)
+                    "sample", argocd / "projects.yaml", root, children], check=True)
 
 
 if __name__ == "__main__":

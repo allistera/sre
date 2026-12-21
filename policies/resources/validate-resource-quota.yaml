@@ -1,0 +1,24 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: validate-resource-quota
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [resourcequotas]
+  validations:
+    - expression: >-
+        ['requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory']
+          .all(k, k in object.spec.hard &&
+            quantity(string(object.spec.hard[k])).isGreaterThan(quantity('0')))
+      message: >-
+        Give quotas positive CPU and memory request and limit ceilings.

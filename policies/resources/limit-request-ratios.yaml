@@ -1,0 +1,32 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: limit-request-ratios
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.containers.all(c, ['cpu', 'memory'].all(k,
+          has(c.resources) && has(c.resources.requests) &&
+          has(c.resources.limits) && k in c.resources.requests &&
+          k in c.resources.limits &&
+          quantity(string(c.resources.limits[k])).asApproximateFloat() <=
+            5.0 * quantity(string(c.resources.requests[k])).asApproximateFloat()
+        ))
+      message: >-
+        Set limits at most five times the matching requests.
