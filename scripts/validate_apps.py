@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 DEPLOYMENTS = Path("platform")
-KUBERNETES = "1.36.0"
+KUBERNETES = "1.37.0"
 ALERTS = Path("observability/alerts")
 
 

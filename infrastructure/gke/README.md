@@ -37,6 +37,37 @@ The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
 
+## Kubernetes version
+
+The reviewed minimum is `1.37.3-gke.1094000` on the Regular channel.
+Before a future deployment, check that the version is still offered in the
+target region. GKE retires older patch builds. If necessary, review the
+[Regular release notes][regular] and [GKE upgrade guide][upgrades] and
+update `kubernetes_version` and its tests before planning. Keep the schema
+version in `scripts/validate_apps.py` on the corresponding Kubernetes minor.
+
+```sh
+gcloud container get-server-config --project="$GCP_PROJECT_ID" \
+  --region="$GKE_REGION" --format=json |
+  jq -r '.channels[] | select(.channel == "REGULAR") | .validVersions[]'
+```
+
+New pools inherit the control plane version. For existing pools the
+[workflow planner](../../scripts/cluster_plan.py) checks the refreshed
+worker version and regenerates the plan with `upgrade_workers=true` only
+when the workers are behind the minimum. The final plan includes the
+worker resize and version change under the same approval. The provider
+can perform separate rolling updates for these changes. Allow time and
+surge capacity for both. Automatic upgrades remain enabled.
+
+When planning locally, set `-var=upgrade_workers=true` for that plan only
+if the existing workers are below the target. Do not persist that flag in
+`terraform.tfvars`. Verify the control plane with `kubectl version` and
+all worker versions and readiness with `kubectl get nodes` after rollout.
+
+[regular]: https://docs.cloud.google.com/kubernetes-engine/docs/release-notes-regular
+[upgrades]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/upgrading-a-cluster
+
 ## Secret Manager
 
 The [GKE Secret Manager add-on][csi] mounts secrets through the managed
@@ -194,7 +225,8 @@ terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
 Use matching project, region and cluster name values in `terraform.tfvars`.
 Set `deletion_protection = false` and `preserve_dataplane_on_unlock = true`
 for the unlock plan only. Match `machine_type` and `enable_secret_manager`
-to the deployed settings. Verify that only deletion protection changes,
-then apply the reviewed plan before running `terraform destroy`. This
-removes the cluster and network. Keep the separate bootstrap root and
-state bucket intact.
+to the deployed settings. Use the recorded `min_master_version` for
+`kubernetes_version`, or `""` if unset. Leave `upgrade_workers` false.
+Verify that only deletion protection changes, then apply the reviewed
+plan before running `terraform destroy`. This removes the cluster and
+network. Keep the separate bootstrap root and state bucket intact.

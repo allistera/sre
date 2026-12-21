@@ -8,6 +8,7 @@ three GitHub environments and sets nine [repository variables][outputs].
 Review [requirements and costs](../infrastructure/gke/README.md).
 The default pool runs one `e2-standard-2` worker per zone, typically three in
 total. Idle workers still incur charges. Check [budget settings][costs]
+and the [regional version list](../infrastructure/gke/README.md#kubernetes-version)
 before previewing a plan. An existing cluster will roll its workers when
 it changes machine type. Allow for temporary surge capacity and loss of
 ephemeral monitoring history. Review the [bootstrap APIs][apis] when
@@ -89,10 +90,10 @@ exact project ID and cluster name in the **confirmation** input.
 1. Select `plan-destroy` and leave confirmation blank. Review the
    deletions and protection status. This preview makes no changes.
 2. Choose `unlock` and enter `unlock PROJECT/CLUSTER`. Approve only
-   removal of deletion protection. The worker type and dataplane stay
-   unchanged. If you stop here, restore protection with `apply` only when
-   the plan changes nothing else. For legacy clusters, use the previous
-   matching configuration to restore protection.
+   removal of deletion protection. The worker type, Kubernetes versions
+   and dataplane stay unchanged. If you stop here, restore protection
+   with `apply` only when the plan changes nothing else. For legacy
+   clusters, use the previous matching configuration to restore protection.
 3. After unlock succeeds, choose `destroy` and enter
    `destroy PROJECT/CLUSTER`. Review the deletion list before approving.
 
