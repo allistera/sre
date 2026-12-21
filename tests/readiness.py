@@ -37,14 +37,14 @@ class ReadinessTest(unittest.TestCase):
     def test_threshold_and_critical_override(self):
         policies = {k: (Path("policies", k, k + ".yaml"),
                         {"validations": [{"message": "fix"}]}) for k in WEIGHTS}
-        fixture = [{"kind": "Deployment", "metadata": {"name": "api", "labels": {
-            "owner": "platform", "app.kubernetes.io/name": "fixture"}}}]
+        sample = [{"kind": "Deployment", "metadata": {"name": "api", "labels": {
+            "owner": "platform", "app.kubernetes.io/name": "sample"}}}]
         findings = {("Deployment", "api"): {p: p != "governance" for p in policies}}
-        args = (fixture, policies, findings)
+        args = (sample, policies, findings)
         text, failed = report(*args, 90, set())
         self.assertFalse(failed)
         self.assertIn("90.0/100", text)
-        self.assertIn("platform / fixture", text)
+        self.assertIn("platform / sample", text)
         self.assertIn("fix", text)
         self.assertTrue(report(*args, 91, set())[1])
         self.assertTrue(report(*args, 80, {"governance"})[1])
@@ -61,7 +61,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertFalse(nodes_ready([node, {"status": {}}]))
         apps = [{"metadata": {"name": name}, "status": {
             "sync": {"status": "Synced"}, "health": {"status": "Healthy"}}}
-            for name in ("sre", "policies", "kyverno", "monitoring", "observability")]
+            for name in ("sre", "sample", "policies", "kyverno", "monitoring", "observability")]
         self.assertTrue(apps_ready(apps))
         self.assertFalse(apps_ready(apps[:-1]))
         apps[0]["status"]["health"]["status"] = "Degraded"
@@ -79,18 +79,11 @@ class ReadinessTest(unittest.TestCase):
     @patch("smoke.verify", side_effect=SystemExit)
     @patch("smoke.kubectl")
     def test_probe_cleanup_on_failure(self, kubectl, verify):
-        kubectl.return_value = '{"metadata":{"uid":"probe"}}'
-        with self.assertRaises(SystemExit), audit_probe():
-            self.fail("Failed policy checks must block rollout")
-        calls = kubectl.call_args_list
-        created = [json.loads(c.kwargs["data"]) for c in calls if "create" in c.args]
-        self.assertEqual([o["kind"] for o in created], [
-            "PodDisruptionBudget", "NetworkPolicy", "Deployment", "Deployment"])
-        self.assertEqual([o["spec"]["replicas"] for o in created[2:]], [2, 0])
-        self.assertTrue(all(o["spec"]["paused"] for o in created[2:]))
-        self.assertEqual([c.args[3] for c in calls if "delete" in c.args],
-                         [o["kind"].lower() + "/" + o["metadata"]["name"]
-                          for o in reversed(created)])
+        kubectl.side_effect = ['{"metadata":{"uid":"live"}}', '{"metadata":{"uid":"probe"}}', ""]
+        with self.assertRaises(SystemExit):
+            audit_probe()
+        self.assertIn('"replicas": 0', kubectl.call_args_list[1].kwargs["data"])
+        self.assertIn("delete", kubectl.call_args.args)
 
 
 if __name__ == "__main__":

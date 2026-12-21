@@ -2,13 +2,14 @@
 rule_files:
   - platform-health.yaml
   - resource-usage.yaml
+  - sample-slos.yaml
   - workload-readiness.yaml
 evaluation_interval: 1m
 tests:
-  - name: A failed target recovers
+  - name: A failed target recovers and burn alerts resolve
     interval: 1m
     input_series:
-      - series: 'up{namespace="monitoring",service="monitoring-grafana"}'
+      - series: 'up{namespace="default",service="sample"}'
         values: '0+0x5 1+0x36'
     alert_rule_test:
       - eval_time: 4m
@@ -18,38 +19,40 @@ tests:
         alertname: ScrapeFailed
         exp_alerts:
           - exp_labels:
-              namespace: monitoring
-              service: monitoring-grafana
+              namespace: default
+              service: sample
               severity: warning
             exp_annotations:
               summary: Prometheus cannot scrape a target.
       - eval_time: 6m
         alertname: ScrapeFailed
         exp_alerts: []
-  - name: Cluster telemetry works with an empty default namespace
-    interval: 1m
-    input_series:
-      - series: 'kube_node_info{node="worker"}'
-        values: '1+0x30'
-      - series: 'sre_application{application="sre"}'
-        values: '1+0x30'
-      - series: 'container_cpu_usage_seconds_total{namespace="monitoring"}'
-        values: '0+1x10 stale _x12 20+1x6'
-    alert_rule_test:
-      - eval_time: 10m
-        alertname: TelemetryMissing
+      - eval_time: 1m
+        alertname: SampleFastBurn
         exp_alerts: []
-      - eval_time: 21m
-        alertname: TelemetryMissing
+      - eval_time: 3m
+        alertname: SampleFastBurn
         exp_alerts:
           - exp_labels:
-              namespace: monitoring
+              slo: availability
+              severity: critical
+            exp_annotations:
+              summary: >-
+                Sample is consuming its monthly error budget at over 14.4x.
+      - eval_time: 12m
+        alertname: SampleFastBurn
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: SampleSlowBurn
+        exp_alerts:
+          - exp_labels:
+              slo: availability
               severity: warning
             exp_annotations:
               summary: >-
-                Expected node, Argo CD, policy or usage telemetry is missing.
-      - eval_time: 26m
-        alertname: TelemetryMissing
+                Sample is consuming its monthly error budget at over 6x.
+      - eval_time: 36m
+        alertname: SampleSlowBurn
         exp_alerts: []
   - name: A failing policy earns no points and low CPU demand is visible
     interval: 1m

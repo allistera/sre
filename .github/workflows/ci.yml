@@ -37,7 +37,7 @@ jobs:
       - run: make validate-apps
       - run: make test-policies
       - run: make test-alerts
-      - name: Check policy fixture readiness and report violations
+      - name: Check sample readiness and report violations
         env:
           READINESS_MINIMUM: ${{ vars.READINESS_MINIMUM }}
           CRITICAL_POLICIES: ${{ vars.CRITICAL_POLICIES }}

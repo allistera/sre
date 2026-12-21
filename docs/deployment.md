@@ -34,28 +34,13 @@ select **Run workflow** on `main`.
    deletions and replacements. Plans and state stay out of GitHub.
 4. **Bootstrap Argo CD and sync applications** starts automatically. It
    waits for the API and primary nodes, installs or upgrades Argo CD and
-   retires the previous sample if installed before syncing the
-   [applications](architecture.md#cluster-applications).
+   syncs the [applications](architecture.md#cluster-applications).
    Inspect the [deployment report](runbooks/operations.md) and any
    diagnostic counts before relying on the environment.
 
 Use the [connection instructions][connect] to inspect the deployed revision,
 [policy reports](policies.md) and [alert status](runbooks/replicas.md).
 For a partial rollout, follow the [recovery runbook](runbooks/rollout.md).
-
-## Retire the sample on existing clusters
-
-The next approved `apply` runs [targeted cleanup](../scripts/retire_sample.py)
-before the root sync. It checks the old project, repository, destination
-and Argo CD tracking IDs. It deletes only the sample Application, SLO
-rule, ServiceMonitor, Deployment, Service, disruption budget, two network
-policies, server ConfigMap and finally the sample AppProject. Each delete
-requires the original object UID. Automatic pruning stays off.
-
-Missing resources are skipped. Without the old project the step does
-nothing. If ownership checks fail, inspect the conflicting object and
-resolve the mismatch before retrying. After sync, verify the four child
-applications and three dashboards. The default namespace may be empty.
 
 ## Drift and teardown
 

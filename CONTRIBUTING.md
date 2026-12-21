@@ -22,7 +22,7 @@ out of commits. Keep test fixtures outside deployable directories.
 | `make lint` | Check workflows, scripts, Markdown, Terraform and charts |
 | `make validate` | Validate both Terraform roots and Kubernetes manifests |
 | `make render` | Inspect validated Helm output in `.build/rendered/` |
-| `make scorecard` | Score policy fixtures and check critical policies |
+| `make scorecard` | Score the sample and check critical policies |
 | `make test-policies` | Evaluate Kyverno fixtures |
 | `make test-alerts` | Check alert timing, scope and recovery |
 | `make test` | Run automation, Terraform, policy and alert tests |
