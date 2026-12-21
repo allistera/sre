@@ -1,0 +1,28 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ignored
+  namespace: other
+spec:
+  selector:
+    matchLabels:
+      app: ignored
+  template:
+    metadata:
+      labels:
+        app: ignored
+    spec:
+      containers:
+        - name: ignored
+          image: app:latest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ignored-service
+  namespace: other
+spec:
+  type: NodePort
+  ports:
+    - port: 80

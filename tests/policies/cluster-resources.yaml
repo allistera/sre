@@ -1,0 +1,43 @@
+---
+apiVersion: cli.kyverno.io/v1alpha1
+kind: ClusterResource
+metadata:
+  name: policy-context
+spec:
+  resources:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: default
+        labels:
+          kubernetes.io/metadata.name: default
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: other
+        labels:
+          kubernetes.io/metadata.name: other
+    - apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: api
+        namespace: default
+      spec:
+        minAvailable: 1
+        selector:
+          matchLabels:
+            app: api
+          matchExpressions:
+            - key: tier
+              operator: In
+              values: [web]
+    - apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: web
+        namespace: default
+      spec:
+        podSelector:
+          matchLabels:
+            tier: web
+        policyTypes: [Ingress]
