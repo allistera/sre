@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["PyYAML==6.0.3"]
 # ///
-"""Evaluate the compliant policy fixtures with the pinned offline Kyverno CLI."""
+"""Evaluate the checked-in sample manifests with the pinned offline Kyverno CLI."""
 
 import json
 import os
@@ -20,7 +20,12 @@ CONTROLLERS = {"Deployment", "StatefulSet"}
 
 
 def evaluate(policies, resources):
-    context = yaml.safe_load(Path("tests/policies/cluster-resources.yaml").read_text())
+    namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
+        "name": "default", "labels": {"kubernetes.io/metadata.name": "default"}}}
+    # Kyverno seeds the fake cluster with every resource under test.
+    # Repeating a budget or network policy in clusterResources panics the CLI.
+    context = {"apiVersion": "cli.kyverno.io/v1alpha1", "kind": "ClusterResource",
+               "metadata": {"name": "context"}, "spec": {"resources": [namespace]}}
     test = {"apiVersion": "cli.kyverno.io/v1alpha1", "kind": "Test",
             "metadata": {"name": "scorecard"}, "clusterResources": ["context.yaml"],
             "policies": ["policies.yaml"], "resources": ["resources.yaml"], "results": []}
@@ -128,7 +133,7 @@ def main():
         obj = yaml.safe_load(path.read_text())
         if obj["kind"] == "ValidatingPolicy":
             policies[obj["metadata"]["name"]] = (path, obj["spec"])
-    resources = [o for p in sorted(Path("tests/policies/compliant").rglob("*.yaml"))
+    resources = [o for p in sorted(Path("sample").rglob("*.yaml"))
                  for o in yaml.safe_load_all(p.read_text()) if o]
     minimum = int(os.getenv("READINESS_MINIMUM") or 85)
     critical = {s.strip() for s in (os.getenv("CRITICAL_POLICIES") or DEFAULT_CRITICAL).split(",")}

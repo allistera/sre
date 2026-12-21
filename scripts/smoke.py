@@ -10,7 +10,7 @@ import sys
 import time
 import uuid
 from collections import Counter
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, build_opener
@@ -58,7 +58,7 @@ def nodes_ready(nodes):
 
 
 def apps_ready(apps):
-    expected = {"sre", "policies", "kyverno", "monitoring", "observability"}
+    expected = {"sre", "sample", "policies", "kyverno", "monitoring", "observability"}
     return expected <= {a["metadata"]["name"] for a in apps} and all(
         a.get("status", {}).get("sync", {}).get("status") == "Synced" and
         a.get("status", {}).get("health", {}).get("status") == "Healthy" for a in apps)
@@ -88,59 +88,33 @@ def policies_ready():
     return bool(installed)
 
 
-def reports_ok(reports, probe_uid, compliant_uid):
-    outcomes = {probe_uid: set(), compliant_uid: set()}
+def reports_ok(reports, probe_uid, sample_uid):
+    outcomes = {probe_uid: set(), sample_uid: set()}
     for report in reports:
         uid = report.get("scope", {}).get("uid")
         if uid in outcomes:
             outcomes[uid].update((r["policy"], r["result"]) for r in report.get("results", []))
     return (("require-minimum-replicas", "fail") in outcomes[probe_uid]
-            and ("require-minimum-replicas", "pass") in outcomes[compliant_uid]
-            and not any(result in ("fail", "error") for _, result in outcomes[compliant_uid]))
+            and ("require-minimum-replicas", "pass") in outcomes[sample_uid]
+            and not any(result in ("fail", "error") for _, result in outcomes[sample_uid]))
 
 
-@contextmanager
 def audit_probe():
-    # Paused Deployments exercise admission and reporting without starting Pods.
+    sample = json.loads(kubectl("-n", "default", "get", "deployment/sample", "-o", "json"))
     name = "audit-check-" + uuid.uuid4().hex[:12]
-    fixtures = Path("tests/policies")
-    context = yaml.safe_load((fixtures / "cluster-resources.yaml").read_text())
-    with ExitStack() as cleanup:
-        def create(obj):
-            created = json.loads(kubectl("-n", "default", "create", "-f", "-", "-o", "json",
-                                         data=json.dumps(obj)))
-            cleanup.callback(kubectl, "-n", "default", "delete",
-                             obj["kind"].lower() + "/" + obj["metadata"]["name"],
-                             "--ignore-not-found")
-            return created["metadata"]["uid"]
-
-        selectors = {"NetworkPolicy": "podSelector", "PodDisruptionBudget": "selector"}
-        for obj in context["spec"]["resources"]:
-            if obj["kind"] in selectors:
-                obj["metadata"]["name"] = name
-                obj["spec"][selectors[obj["kind"]]] = {"matchLabels": {"audit-check": name}}
-                create(obj)
-
-        probe = yaml.safe_load((fixtures / "compliant/deployment.yaml").read_text())
-        spec = probe["spec"]
-        spec["paused"] = True
-        pod = spec["template"]
-        # Use the pinned public image so the probe does not require a GHCR signature.
-        pod["spec"]["containers"][0]["image"] = (
-            "docker.io/library/python@sha256:"
-            "f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76")
-        uids = []
-        for suffix, replicas in (("", 2), ("-fail", 0)):
-            probe["metadata"]["name"] = name + suffix
-            spec["replicas"] = replicas
-            labels = {"app": name + suffix}
-            spec["selector"]["matchLabels"] = labels
-            pod["metadata"]["labels"] = {**labels, "audit-check": name}
-            pod["spec"]["topologySpreadConstraints"][0]["labelSelector"]["matchLabels"] = labels
-            uids.append(create(probe))
+    probe = yaml.safe_load(Path("sample/deployment.yaml").read_text())
+    probe["metadata"]["name"] = name
+    probe["spec"]["replicas"] = 0
+    probe["spec"]["selector"]["matchLabels"]["app"] = name
+    probe["spec"]["template"]["metadata"]["labels"]["app"] = name
+    created = json.loads(kubectl("-n", "default", "create", "-f", "-", "-o", "json",
+                                 data=json.dumps(probe)))
+    try:
         verify("Compliant and failing Deployment audit reports", lambda: reports_ok(
-            items("policyreports.wgpolicyk8s.io", "default"), uids[1], uids[0]), timeout=360)
-        yield name
+            items("policyreports.wgpolicyk8s.io", "default"),
+            created["metadata"]["uid"], sample["metadata"]["uid"]), timeout=360)
+    finally:
+        kubectl("-n", "default", "delete", "deployment/" + name, "--ignore-not-found")
 
 
 @contextmanager
@@ -161,7 +135,7 @@ def forward(namespace, service, port):
                 process.terminate()
 
 
-def prometheus_ready(fetch, workload):
+def prometheus_ready(fetch):
     def api(path):
         result = json.loads(fetch("/api/v1/" + path))
         return result["data"] if result["status"] == "success" else {}
@@ -173,9 +147,10 @@ def prometheus_ready(fetch, workload):
     if not all(names <= loaded.get(group, set()) for group, names in expected.items()):
         return False
     for expression in ('up{service="monitoring-grafana"} == 1',
+                       'up{service="sample"} == 1', 'sample_requests_total > 0',
                        'kube_node_info', 'sre_application{application="sre"}',
-                       f'sre:readiness_score{{workload="{workload}"}}',
-                       'container_cpu_usage_seconds_total{namespace="monitoring"}'):
+                       'sre:readiness_score{workload="sample"}',
+                       'container_cpu_usage_seconds_total{namespace="default"}'):
         if not api("query?" + urlencode({"query": expression})).get("result"):
             return False
     return True
@@ -207,9 +182,12 @@ def main():
            lambda: apps_ready(items("applications.argoproj.io", "argocd")))
     verify("Kyverno controllers available", controllers_ready)
     verify("Expected audit policies installed", policies_ready)
-    with audit_probe() as workload, forward("monitoring", "monitoring-prometheus", 9090) as fetch:
+    with forward("default", "sample", 8080) as fetch:
+        verify("Sample HTTP response", lambda: fetch("/") == b"sample ready\n", 60)
+    audit_probe()
+    with forward("monitoring", "monitoring-prometheus", 9090) as fetch:
         verify("Prometheus targets, workload metrics and rules",
-               lambda: prometheus_ready(fetch, workload), 420)
+               lambda: prometheus_ready(fetch), 420)
 
 
 if __name__ == "__main__":

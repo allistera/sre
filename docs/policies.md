@@ -99,8 +99,8 @@ The [signature policy](../policies/supply-chain/verify-signed-images.yaml)
 checks project GHCR images against a proposed GitHub Actions publisher
 identity on main. No publishing workflow is installed. Review the exact
 identity before publishing and test registry and transparency log access.
-Offline CI validates the signature policy schema. Signature verification
-requires a live registry and transparency log.
+The Docker Library sample uses digest pinning only. Offline CI validates
+the signature policy schema and does not claim to verify a live signature.
 
 ## Inspect reports
 

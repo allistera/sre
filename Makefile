@@ -12,7 +12,7 @@ test: test-automation test-terraform test-policies test-alerts scorecard
 lint-repo:
 	shopt -s nullglob; go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.{yml,yaml}
 	pipx run --spec yamllint==1.38.0 yamllint --strict \
-		.github/workflows .github/dependabot.yml platform policies observability tests dashboards
+		.github/workflows .github/dependabot.yml platform policies observability sample tests dashboards
 	bash -n infrastructure/bootstrap/configure-github.sh
 	bash -n scripts/install_tools.sh
 

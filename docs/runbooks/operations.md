@@ -1,29 +1,44 @@
-# Operate the SRE platform
+# Operate the SRE demo
 
 ## Read the deployment report
 
 The [workflow](../../.github/workflows/kubernetes-deployment.yml) checks all
 workers, Argo CD health and sync, the four Kyverno controllers, audit
-policies, policy reports, metrics, the Grafana scrape target and rule
-health.
+policies, sample HTTP response, policy reports, metrics, the Grafana
+scrape target and rule health.
 Failure summaries contain counts and known waiting reasons. Inspect the
 [rollout runbook](rollout.md) privately for more detail.
 
-The audit check creates two uniquely named, paused Deployments in
-`default` with a matching disruption budget and network policy. No Pods
-start. The check compares report UIDs for two and zero requested replicas
-and checks the compliant workload's readiness metric in Prometheus.
-It removes the probes on completion or failure. If a runner was cancelled,
-inspect remaining `audit-check-` objects and verify ownership before
-removing them. No automatic rollback runs.
+The audit check creates a uniquely named zero-replica Deployment in
+`default`. It compares report UIDs for the real sample and the temporary
+Deployment, then deletes the temporary object even after a failed check.
+If a runner was cancelled, inspect any remaining `audit-check-` Deployment
+and verify ownership before removing it. No automatic rollback runs.
+
+The sample is internal. Its readiness probe exercises `/synthetic` every
+ten seconds. To exercise a real request, forward the service locally
+and visit the root path on port 8080.
+
+```sh
+kubectl -n default port-forward svc/sample 8080:8080
+```
+
+If probes time out, compare Pod restarts and node pressure with
+`sample_disconnects_total`. This counter includes probes and scrapers
+that disconnected during a response. Only failed writes on `/` and
+`/synthetic` count toward `sample_errors_total`. The server handles
+connections concurrently with a five-second socket timeout. Probes have
+three seconds to respond and the startup probe allows twelve attempts.
+
+Change the ConfigMap name and matching volume reference when changing
+the embedded server so that Kubernetes rolls out the new code.
 
 ## Review readiness
 
 Run `make scorecard` or read the CI summary. Kyverno evaluates the YAML
-under [compliant fixtures](../../tests/policies/compliant/) using the
-[policy context](../../tests/policies/cluster-resources.yaml). Each
-Deployment and StatefulSet receives up to 100 points. Matched rules have
-equal weight within each category.
+under [sample](../../sample/) using the namespace, budgets and network
+policies as local context. Each Deployment and StatefulSet receives up to
+100 points. Matched rules have equal weight within each category.
 
 | Category | Points |
 | --- | ---: |
@@ -67,7 +82,7 @@ kubectl -n monitoring get secret sre-grafana-admin \
 ```
 
 Clear the clipboard after signing in with `pbcopy </dev/null`. Open
-**Dashboards** and select **SRE**. The [three dashboards](../../dashboards/)
+**Dashboards** and select **SRE**. The [five dashboards](../../dashboards/)
 already use the in-cluster Prometheus service. Grafana uses ephemeral
 storage. Keep dashboard changes in Git because replacing the Pod resets
 local edits and accounts to the provisioned configuration.
@@ -81,29 +96,40 @@ kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090
 ```
 
 - **Cluster** shows worker readiness, pressure, Argo CD and scrapes.
+- **Application** separates total and non-probe requests and shows restarts.
 - **Compliance** groups scores by owner and application, shows violations
   and compares with the previous day.
+- **SLOs** shows budget remaining and burn rates. Availability targets
+  99.9% of minutes with a successful sample scrape. Success targets 99.5%
+  of responses written without an I/O failure. Latency targets 95% of
+  responses within 500 ms. The latter two include synthetic requests.
+  These are internal indicators. They cannot measure client network time.
 - **Costs** shows observed worker hours, illustrative worker spend and
   demand relative to CPU and memory requests. Match the example rate to
   your own before using it for planning.
 
-Workload scores and request utilisation can be empty when no workloads
-run in `default`. Worker history covers up to 30 days. Prometheus uses
-ephemeral storage with 32-day and 4 GB retention limits. Replacing a Pod
-can reset history.
+The rolling period is 30 days. Remaining budget is one minus the observed
+bad fraction divided by the allowed bad fraction. Negative means exhausted.
+Missing request traffic yields no request ratio. History is partial after
+startup or storage loss. The 32-day, 4 GB retention limits use ephemeral
+storage. Replacing a Pod can reset history.
 
 ## Respond to alerts
 
 | Signal | First action |
 | --- | --- |
+| Fast or slow burn | Compare availability, latency and errors with rollouts. |
 | Crash loop, restarts or OOM | Check exit reason, limits and previous logs. |
 | Unschedulable Pod or node pressure | Check events, requests and capacity. |
 | Failed Job | Inspect completion status and retry limits before rerunning. |
 | Argo CD health or sync | Compare the selected revision with live state. |
 | Policy violation | Inspect the report and follow the policy message. |
 | Failed scrape or missing data | Check targets, discovery, RBAC and rules. |
-| Allocation warning | Review usage and manual teardown. |
+| Idle demo or allocation warning | Review usage and manual teardown. |
 
+Fast burn requires over 14.4 times budget consumption across 5 minutes
+and 1 hour for 2 minutes. Slow burn requires over 6 times across 30
+minutes and 6 hours for 15 minutes. Verify both windows recover.
 After remediation confirm metrics return and the alert resolves. For
 replica alerts see the [replica runbook](replicas.md).
 
@@ -160,6 +186,7 @@ NAT resources if the cluster is absent, even with empty Terraform state.
 Inspect the project before acting on a name match. Unrelated resources,
 disks and load balancers are outside this scan.
 
-Review peaks below 25% of requests or sustained use above 90% alongside
-throttling and OOM history. Verify changes under realistic load. Resizing and
+The idle alert waits for six hours of no non-probe requests. Review peaks
+below 25% of requests or sustained use above 90% alongside throttling and
+OOM history. Verify changes under realistic load. Resizing and
 [teardown](../deployment.md#drift-and-teardown) remain manual.

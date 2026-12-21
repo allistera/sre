@@ -189,9 +189,7 @@ jobs:
             --version "$(cat chart-version)" --values values.yaml \
             --namespace argocd --create-namespace --wait --timeout 10m
           kubectl config set-context --current --namespace=argocd
-      - name: Retire the previous sample application if installed
-        run: python3 scripts/retire_sample.py
-      - name: Sync the root and all four applications
+      - name: Sync the root and all five applications
         run: python3 scripts/sync_apps.py "$GITHUB_SHA"
       - name: Verify rollout and publish deployment report
         run: pipx run scripts/smoke.py

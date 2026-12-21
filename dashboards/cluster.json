@@ -125,7 +125,7 @@
       "id": 3,
       "type": "timeseries",
       "title": "Argo CD applications",
-      "description": "Expected inventory includes the root and four children.",
+      "description": "Expected inventory includes the root and five children.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"

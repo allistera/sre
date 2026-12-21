@@ -192,3 +192,21 @@ prometheus:
     podMonitorNamespaceSelector: *monitoring
     probeNamespaceSelector: *monitoring
     scrapeConfigNamespaceSelector: *monitoring
+
+extraManifests:
+  - apiVersion: monitoring.coreos.com/v1
+    kind: ServiceMonitor
+    metadata:
+      name: sample
+      namespace: monitoring
+      labels:
+        release: monitoring
+    spec:
+      namespaceSelector:
+        matchNames: [default]
+      selector:
+        matchLabels:
+          app: sample
+      endpoints:
+        - port: http
+          interval: 30s

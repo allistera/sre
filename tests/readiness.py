@@ -4,16 +4,61 @@
 """Exercise report gates and negative rollout paths without cluster access."""
 
 import json
+import socket
 import sys
 import unittest
+from http.client import HTTPConnection
 from pathlib import Path
 from subprocess import CompletedProcess
+from threading import Thread
 from unittest.mock import patch
+
+import yaml
 
 sys.path.insert(0, str(Path("scripts").resolve()))
 
 from scorecard import WEIGHTS, read_results, report
 from smoke import apps_ready, audit_probe, nodes_ready, reports_ok
+
+
+class SampleServerTest(unittest.TestCase):
+    def setUp(self):
+        config = yaml.safe_load(Path("sample/server.yaml").read_text())
+        namespace = {"__name__": "sample"}
+        exec(compile(config["data"]["server.py"], "server.py", "exec"), namespace)
+        self.handler = namespace["Handler"]
+        self.counts = namespace["counts"]
+        self.server = namespace["ThreadingHTTPServer"]
+
+    def test_disconnects_preserve_application_error_counts(self):
+        for path in ("/live", "/metrics", "/", "/synthetic"):
+            client, peer = socket.socketpair()
+            with peer:
+                with client:
+                    client.sendall(f"GET {path} HTTP/1.0\r\n\r\n".encode())
+                self.handler(peer, ("localhost", 0), None)
+        self.assertEqual(self.counts["disconnects"], 4)
+        self.assertEqual(self.counts["requests"], 2)
+        self.assertEqual(self.counts["errors"], 2)
+        self.assertEqual(self.counts["external"], 1)
+
+    def test_incomplete_request_does_not_block_probes(self):
+        with self.server(("127.0.0.1", 0), self.handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with socket.create_connection(server.server_address) as slow:
+                    slow.sendall(b"GET / HTTP/1.0\r\n")
+                    for path, expected in (("/live", b"ok"), ("/synthetic", b"sample ready\n")):
+                        conn = HTTPConnection(*server.server_address, timeout=2)
+                        try:
+                            conn.request("GET", path)
+                            self.assertEqual(conn.getresponse().read(), expected)
+                        finally:
+                            conn.close()
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 class ReadinessTest(unittest.TestCase):
@@ -37,14 +82,14 @@ class ReadinessTest(unittest.TestCase):
     def test_threshold_and_critical_override(self):
         policies = {k: (Path("policies", k, k + ".yaml"),
                         {"validations": [{"message": "fix"}]}) for k in WEIGHTS}
-        fixture = [{"kind": "Deployment", "metadata": {"name": "api", "labels": {
-            "owner": "platform", "app.kubernetes.io/name": "fixture"}}}]
+        sample = [{"kind": "Deployment", "metadata": {"name": "api", "labels": {
+            "owner": "platform", "app.kubernetes.io/name": "sample"}}}]
         findings = {("Deployment", "api"): {p: p != "governance" for p in policies}}
-        args = (fixture, policies, findings)
+        args = (sample, policies, findings)
         text, failed = report(*args, 90, set())
         self.assertFalse(failed)
         self.assertIn("90.0/100", text)
-        self.assertIn("platform / fixture", text)
+        self.assertIn("platform / sample", text)
         self.assertIn("fix", text)
         self.assertTrue(report(*args, 91, set())[1])
         self.assertTrue(report(*args, 80, {"governance"})[1])
@@ -61,7 +106,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertFalse(nodes_ready([node, {"status": {}}]))
         apps = [{"metadata": {"name": name}, "status": {
             "sync": {"status": "Synced"}, "health": {"status": "Healthy"}}}
-            for name in ("sre", "policies", "kyverno", "monitoring", "observability")]
+            for name in ("sre", "sample", "policies", "kyverno", "monitoring", "observability")]
         self.assertTrue(apps_ready(apps))
         self.assertFalse(apps_ready(apps[:-1]))
         apps[0]["status"]["health"]["status"] = "Degraded"
@@ -79,18 +124,11 @@ class ReadinessTest(unittest.TestCase):
     @patch("smoke.verify", side_effect=SystemExit)
     @patch("smoke.kubectl")
     def test_probe_cleanup_on_failure(self, kubectl, verify):
-        kubectl.return_value = '{"metadata":{"uid":"probe"}}'
-        with self.assertRaises(SystemExit), audit_probe():
-            self.fail("Failed policy checks must block rollout")
-        calls = kubectl.call_args_list
-        created = [json.loads(c.kwargs["data"]) for c in calls if "create" in c.args]
-        self.assertEqual([o["kind"] for o in created], [
-            "PodDisruptionBudget", "NetworkPolicy", "Deployment", "Deployment"])
-        self.assertEqual([o["spec"]["replicas"] for o in created[2:]], [2, 0])
-        self.assertTrue(all(o["spec"]["paused"] for o in created[2:]))
-        self.assertEqual([c.args[3] for c in calls if "delete" in c.args],
-                         [o["kind"].lower() + "/" + o["metadata"]["name"]
-                          for o in reversed(created)])
+        kubectl.side_effect = ['{"metadata":{"uid":"live"}}', '{"metadata":{"uid":"probe"}}', ""]
+        with self.assertRaises(SystemExit):
+            audit_probe()
+        self.assertIn('"replicas": 0', kubectl.call_args_list[1].kwargs["data"])
+        self.assertIn("delete", kubectl.call_args.args)
 
 
 if __name__ == "__main__":
