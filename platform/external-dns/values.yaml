@@ -1,0 +1,17 @@
+---
+provider:
+  name: google
+sources: [gateway-httproute]
+policy: upsert-only
+registry: txt
+txtOwnerId: sre-gke
+extraArgs:
+  dry-run: true
+serviceAccount:
+  name: external-dns
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

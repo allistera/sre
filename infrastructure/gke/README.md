@@ -37,6 +37,42 @@ The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
 
+## Gateway API and managed observability
+
+GKE manages the [Standard Gateway API channel][gateway]. The deployment
+workflow waits for the Gateway API resources and an accepted GatewayClass,
+then installs the [pinned ExternalDNS chart][dns] with Helm. ExternalDNS
+previews Cloud DNS records for HTTPRoutes with `--dry-run` and a read-only
+identity. No Gateway, load balancer, DNS zone, record or certificate is
+created. Certificate Manager is a Google Cloud API. Issuing a certificate
+requires a domain and a separate [TLS configuration][tls].
+
+Cloud Logging collects system and workload logs. Cloud Monitoring and
+[Managed Service for Prometheus][observability] collect system and
+Kubernetes metrics alongside the in-cluster Prometheus and Grafana stack.
+The managed collector uses its own discovery resources. It does not
+automatically copy the in-cluster ServiceMonitors. Review ingestion costs
+before adding more targets.
+
+After connecting, check the managed classes, controller and collectors.
+Expect an accepted GKE GatewayClass, a ready ExternalDNS deployment and a
+ready logging, metrics and Prometheus collector on each worker.
+
+```sh
+kubectl get gatewayclasses
+kubectl -n external-dns get deployment external-dns
+kubectl -n external-dns logs deployment/external-dns --tail=10
+kubectl -n kube-system get daemonsets fluentbit-gke gke-metrics-agent
+kubectl -n gmp-system get daemonset collector
+gcloud certificate-manager certificates list \
+  --project="$(terraform output -raw project_id)"
+```
+
+[gateway]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/deploying-gateways
+[dns]: ../../platform/external-dns/
+[tls]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/secure-gateway
+[observability]: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/observability
+
 ## Dataplane V2
 
 New clusters use [GKE Dataplane V2][dpv2] (`ADVANCED_DATAPATH`), which

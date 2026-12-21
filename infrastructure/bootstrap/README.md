@@ -6,6 +6,13 @@ private, versioned cluster state bucket. The deployment jobs never run this
 root. Use a dedicated billing-enabled project and review the
 [cluster costs](../gke/README.md#requirements-and-costs).
 
+The bootstrap also enables Cloud DNS, Certificate Manager, Cloud Logging
+and Cloud Monitoring. The `external-dns` ServiceAccount in the
+`external-dns` namespace uses Workload Identity Federation for GKE with
+`roles/dns.reader` on this project. Clusters sharing the project's workload
+identity pool share that identity for the same namespace and account name.
+Reserve both names for this controller. No service account key is needed.
+
 ## Trust and permissions
 
 GitHub issues short-lived OIDC tokens. The [federation configuration](workload-identity.tf)

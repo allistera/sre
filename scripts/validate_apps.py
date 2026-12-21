@@ -188,6 +188,18 @@ def validate(work):
         path = chart["helm"]["valueFiles"][0].removeprefix(f'${values["ref"]}/')
         manifests[name] = upstream(work, chart["chart"], chart["repoURL"],
                                    chart["targetRevision"], name, path)
+    dns = DEPLOYMENTS / "external-dns"
+    manifests["external-dns"] = upstream(
+        work, "external-dns", "https://kubernetes-sigs.github.io/external-dns/",
+        (dns / "chart-version").read_text().strip(), "external-dns", dns / "values.yaml")
+    deployment, = (obj for obj in yaml.safe_load_all(manifests["external-dns"].read_text())
+                   if obj and obj["kind"] == "Deployment")
+    pod = deployment["spec"]["template"]["spec"]
+    args = pod["containers"][0]["args"]
+    if (pod["serviceAccountName"] != "external-dns"
+            or not {"--dry-run", "--source=gateway-httproute", "--provider=google"} <= set(args)):
+        raise SystemExit("ExternalDNS must preview HTTPRoute records using Cloud DNS")
+
     check_kyverno(work, manifests["kyverno"])
     dashboard_source = apps["monitoring"]["sources"][1]
     if dashboard_source.get("path") != "dashboards":
@@ -225,6 +237,6 @@ if __name__ == "__main__":
         validate(work)
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
-            for name in ("root", "children", "argocd", "kyverno", "monitoring", "dashboards"):
+            for name in ("root", "children", "argocd", "kyverno", "monitoring", "dashboards", "external-dns"):
                 manifest = work / f"{name}.yaml"
                 (args.output / manifest.name).write_bytes(manifest.read_bytes())

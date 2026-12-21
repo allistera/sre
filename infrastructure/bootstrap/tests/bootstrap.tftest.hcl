@@ -1,4 +1,10 @@
 mock_provider "google" {
+  mock_data "google_project" {
+    defaults = {
+      number = "123456789"
+    }
+  }
+
   mock_resource "google_iam_workload_identity_pool" {
     defaults = {
       name = "projects/123456789/locations/global/workloadIdentityPools/sre-github"
@@ -63,6 +69,25 @@ run "private_state" {
       endswith(google_storage_bucket_iam_member.lock.condition[0].expression, "/gke/example-sre-project/sre-cluster/default.tflock'")
     )
     error_message = "Plan may write only the default workspace lock."
+  }
+}
+
+run "managed_services" {
+  command = plan
+
+  assert {
+    condition = alltrue([for service in ["certificatemanager", "dns", "logging", "monitoring"] :
+      !google_project_service.required["${service}.googleapis.com"].disable_on_destroy
+    ])
+    error_message = "Keep the certificate, DNS, logging and monitoring APIs enabled."
+  }
+
+  assert {
+    condition = (
+      google_project_iam_member.external_dns.role == "roles/dns.reader" &&
+      google_project_iam_member.external_dns.member == "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/example-sre-project.svc.id.goog/subject/ns/external-dns/sa/external-dns"
+    )
+    error_message = "ExternalDNS requires read-only Cloud DNS access through its Kubernetes service account."
   }
 }
 

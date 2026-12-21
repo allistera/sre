@@ -164,6 +164,23 @@ jobs:
           kubectl get --raw=/readyz
           kubectl wait --for=condition=Ready nodes \
             -l cloud.google.com/gke-nodepool=primary --timeout=5m
+      - name: Wait for GKE Gateway API and install ExternalDNS in dry-run mode
+        working-directory: platform/external-dns
+        run: |
+          for crd in gatewayclasses gateways httproutes; do
+            kubectl wait --for=create "crd/$crd.gateway.networking.k8s.io" \
+              --timeout=10m
+            kubectl wait --for=condition=Established \
+              "crd/$crd.gateway.networking.k8s.io" --timeout=2m
+          done
+          kubectl wait --for=create \
+            gatewayclass/gke-l7-global-external-managed --timeout=10m
+          kubectl wait --for=condition=Accepted \
+            gatewayclass/gke-l7-global-external-managed --timeout=5m
+          helm upgrade --install external-dns external-dns \
+            --repo https://kubernetes-sigs.github.io/external-dns/ \
+            --version "$(cat chart-version)" --values values.yaml \
+            --namespace external-dns --create-namespace --wait --timeout 6m
       - name: Bootstrap Argo CD and wait for its controllers
         working-directory: platform/argocd
         run: |
