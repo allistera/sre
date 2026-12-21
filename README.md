@@ -25,8 +25,6 @@ flowchart TD
     D --> G[Grafana dashboards]
     G --> P1[Prometheus]
     M --> P1
-    D --> S[Sample service]
-    S --> R
     R --> E[Alertmanager]
 ```
 
@@ -51,9 +49,8 @@ and run `make check`. This does not provision infrastructure.
 | [infrastructure/](infrastructure/) | Bootstrap and GKE Terraform roots |
 | [platform/](platform/) | Argo CD applications and controller settings |
 | [policies/](policies/) | Kyverno audit rules |
-| [sample/](sample/) | Internal HTTP service and readiness example |
-| [observability/](observability/) | Prometheus alerts, SLOs and scores |
-| [dashboards/](dashboards/) | Five provisioned Grafana dashboards |
+| [observability/](observability/) | Prometheus alerts and readiness scores |
+| [dashboards/](dashboards/) | Three provisioned Grafana dashboards |
 | [scripts/](scripts/) | Planning, validation and rollout automation |
 | [tests/](tests/) | Policy fixtures, alert scenarios and automation tests |
 | [docs/runbooks/](docs/runbooks/) | Rollout and alert troubleshooting |

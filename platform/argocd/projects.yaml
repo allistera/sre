@@ -115,26 +115,3 @@ spec:
   namespaceResourceWhitelist:
     - group: monitoring.coreos.com
       kind: PrometheusRule
----
-apiVersion: argoproj.io/v1alpha1
-kind: AppProject
-metadata:
-  name: sample
-  namespace: argocd
-spec:
-  sourceRepos:
-    - https://github.com/allistera/sre.git
-  destinations:
-    - server: https://kubernetes.default.svc
-      namespace: default
-  namespaceResourceWhitelist:
-    - group: ''
-      kind: ConfigMap
-    - group: ''
-      kind: Service
-    - group: apps
-      kind: Deployment
-    - group: policy
-      kind: PodDisruptionBudget
-    - group: networking.k8s.io
-      kind: NetworkPolicy

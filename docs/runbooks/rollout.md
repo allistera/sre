@@ -43,7 +43,7 @@ kubectl -n monitoring get deployments,prometheus
 
 Check both sequences because one may have completed. Fix or revert the
 change on main and start a fresh approved `apply`. Verify the selected
-commit and all five children. Review obsolete resources separately.
+commit and all four children. Review obsolete resources separately.
 Automatic pruning is off.
 
 If the cluster is no longer needed, follow the [teardown procedure][destroy].
