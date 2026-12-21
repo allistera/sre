@@ -28,7 +28,8 @@ If probes time out, compare Pod restarts and node pressure with
 that disconnected during a response. Only failed writes on `/` and
 `/synthetic` count toward `sample_errors_total`. The server handles
 connections concurrently with a five-second socket timeout. Probes have
-three seconds to respond and the startup probe allows twelve attempts.
+three seconds to respond. The startup probe waits five seconds for Python
+to bind its socket, then allows twelve attempts.
 
 When editing the embedded server, update `checksum/server` in the Pod
 template with `shasum -a 256 sample/server.yaml`. This rolls the Pods
