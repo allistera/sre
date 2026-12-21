@@ -2,6 +2,11 @@
 # GKE control-plane traffic reaches Pod port 10250. Keep hostNetwork off.
 admissionController:
   replicas: 3
+  # Reserve room for the Dataplane V2 agent on each e2-medium worker.
+  container:
+    resources:
+      requests:
+        cpu: 40m
   webhookServer:
     port: 10250
   # The chart defaults probes to 9443 even when the server port changes.

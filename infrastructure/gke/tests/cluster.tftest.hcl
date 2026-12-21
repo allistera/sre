@@ -56,6 +56,7 @@ run "regional_standard" {
   assert {
     condition = (
       google_container_cluster.this.networking_mode == "VPC_NATIVE" &&
+      google_container_cluster.this.datapath_provider == "ADVANCED_DATAPATH" &&
       google_compute_subnetwork.this.region == var.region &&
       google_compute_subnetwork.this.private_ip_google_access &&
       toset([for range in google_compute_subnetwork.this.secondary_ip_range : range.range_name]) == toset([
@@ -63,7 +64,7 @@ run "regional_standard" {
         google_container_cluster.this.ip_allocation_policy[0].services_secondary_range_name
       ])
     )
-    error_message = "The cluster must use the subnet's Pod and Service ranges."
+    error_message = "The cluster must use Dataplane V2 and the subnet's Pod and Service ranges."
   }
 }
 

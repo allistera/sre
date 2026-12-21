@@ -37,6 +37,28 @@ The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
 
+## Dataplane V2
+
+New clusters use [GKE Dataplane V2][dpv2] (`ADVANCED_DATAPATH`), which
+enforces Kubernetes NetworkPolicies by default. Review existing policies
+before rollout. Do not enable the separate Calico add-on.
+
+For a legacy cluster, Terraform plans replacement. The deployment workflow
+rejects that plan and drift checks flag the difference. Keep deletion
+protection enabled. Terraform cannot perform an in-place migration.
+
+For an existing VPC-native cluster, review Google's [migration guide][migrate]
+and schedule a maintenance window. The preview migration recreates nodes.
+Check eligibility and Pod IP capacity, inventory NetworkPolicies and arrange
+their removal and restoration before proceeding. After migration, confirm
+`networkConfig.datapathProvider` is `ADVANCED_DATAPATH` and verify that
+`kubectl -n kube-system get daemonset anetd` shows a ready Pod on every
+node. Restore policies, verify application traffic and run a fresh plan
+to confirm the cluster no longer needs replacement.
+
+[dpv2]: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2
+[migrate]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/migrate-dataplane-v2
+
 ## Provision locally
 
 For an existing GitHub Actions cluster, [connect to its shared state](#teardown)
@@ -113,6 +135,8 @@ terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
 ```
 
 Use matching project, region and cluster name values in `terraform.tfvars`.
-Set `deletion_protection = false` and apply that change before running
-`terraform destroy`. This removes the cluster and network. Keep the separate
-bootstrap root and state bucket intact.
+Set `deletion_protection = false` and `preserve_dataplane_on_unlock = true`
+for the unlock plan only. Verify that only deletion protection changes,
+then apply the reviewed plan before running `terraform destroy`. This
+removes the cluster and network. Keep the separate bootstrap root and
+state bucket intact.

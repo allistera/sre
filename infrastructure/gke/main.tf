@@ -14,6 +14,9 @@ resource "google_container_cluster" "this" {
   subnetwork      = google_compute_subnetwork.this.self_link
   networking_mode = "VPC_NATIVE"
 
+  # Leave this computed field unset during unlock to preserve legacy clusters.
+  datapath_provider = var.preserve_dataplane_on_unlock ? null : "ADVANCED_DATAPATH"
+
   ip_allocation_policy {
     cluster_secondary_range_name  = "pods"
     services_secondary_range_name = "services"

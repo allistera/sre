@@ -139,7 +139,7 @@ class PlanExecutionTest(unittest.TestCase):
         run("apply")
         self.assertEqual(self.commands().count("apply"), 1)
 
-    def test_unlock_preserves_worker_size_for_review_and_apply(self):
+    def test_unlock_preserves_worker_size_and_dataplane_for_review_and_apply(self):
         os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")
         pool = {
             "address": "google_container_node_pool.primary",
@@ -158,6 +158,7 @@ class PlanExecutionTest(unittest.TestCase):
             args = call.args[0]
             if args[1] == "plan":
                 self.assertIn("-var=machine_type=e2-standard-2", args)
+                self.assertIn("-var=preserve_dataplane_on_unlock=true", args)
                 self.assertFalse(any(arg.startswith("-target") for arg in args))
 
     def test_unlock_stops_without_a_recorded_machine_type(self):

@@ -62,6 +62,13 @@ variable "deletion_protection" {
   nullable    = false
 }
 
+variable "preserve_dataplane_on_unlock" {
+  description = "Keep the current GKE dataplane during a deletion-protection-only unlock."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "node_service_account" {
   type        = string
   nullable    = false

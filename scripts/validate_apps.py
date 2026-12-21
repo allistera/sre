@@ -41,13 +41,17 @@ def check_kyverno(work, manifest):
                  if o["metadata"]["name"] == "imagevalidatingpolicies.policies.kyverno.io")
     write_schema(work, image["spec"], "v1")
     deployments = {
-        obj["metadata"]["name"]: obj["spec"]["template"]["spec"]
+        obj["metadata"]["name"]: obj["spec"]
         for obj in resources if obj["kind"] == "Deployment"
     }
     for name in ("kyverno-admission-controller", "kyverno-cleanup-controller"):
-        pod = deployments[name]
+        pod = deployments[name]["template"]["spec"]
         container = next(c for c in pod["containers"]
                          if any(p["name"] == "https" for p in c.get("ports", [])))
+        if name == "kyverno-admission-controller":
+            if (deployments[name]["replicas"] != 3
+                    or container["resources"]["requests"]["cpu"] != "40m"):
+                raise SystemExit("Expected three Kyverno admission replicas requesting 40m CPU each")
         ports = {p["name"]: p["containerPort"] for p in container["ports"]}
         for probe in ("startupProbe", "livenessProbe", "readinessProbe"):
             port = container[probe]["httpGet"]["port"]
