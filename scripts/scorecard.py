@@ -22,10 +22,10 @@ CONTROLLERS = {"Deployment", "StatefulSet"}
 def evaluate(policies, resources):
     namespace = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
         "name": "default", "labels": {"kubernetes.io/metadata.name": "default"}}}
+    # Kyverno seeds the fake cluster with every resource under test.
+    # Repeating a budget or network policy in clusterResources panics the CLI.
     context = {"apiVersion": "cli.kyverno.io/v1alpha1", "kind": "ClusterResource",
-               "metadata": {"name": "context"}, "spec": {"resources": [
-                   namespace, *(o for o in resources if o["kind"] in
-                                ("NetworkPolicy", "PodDisruptionBudget"))]}}
+               "metadata": {"name": "context"}, "spec": {"resources": [namespace]}}
     test = {"apiVersion": "cli.kyverno.io/v1alpha1", "kind": "Test",
             "metadata": {"name": "scorecard"}, "clusterResources": ["context.yaml"],
             "policies": ["policies.yaml"], "resources": ["resources.yaml"], "results": []}
@@ -34,9 +34,9 @@ def evaluate(policies, resources):
         kind, name = obj["kind"], obj["metadata"]["name"]
         if obj["metadata"].get("namespace") != "default":
             raise SystemExit("Scorecard requires explicit default namespace")
+        plural = "ingresses" if kind == "Ingress" else kind.lower() + "s"
         for policy, (_, spec) in policies.items():
             matches = spec["matchConstraints"]["resourceRules"][0]["resources"]
-            plural = "ingresses" if kind == "Ingress" else kind.lower() + "s"
             if plural in matches or (kind in CONTROLLERS and "pods" in matches):
                 test["results"].append({"policy": policy, "kind": kind, "resources": [name],
                                         "isValidatingPolicy": True, "result": "pass"})
@@ -53,7 +53,7 @@ def evaluate(policies, resources):
     # CLI emits progress and summary lines around its JSON table.
     table = re.search(r"^\[\s*\{.*?^\]", result.stdout, re.M | re.S)
     if not table:
-        raise SystemExit("No machine-readable Kyverno results")
+        raise SystemExit(f"No machine-readable Kyverno results (exit {result.returncode})")
     findings = defaultdict(dict)
     failures = 0
     for row in json.loads(table[0]):
