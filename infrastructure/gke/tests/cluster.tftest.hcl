@@ -68,6 +68,20 @@ run "regional_standard" {
   }
 }
 
+run "managed_services" {
+  command = plan
+
+  assert {
+    condition = (
+      google_container_cluster.this.gateway_api_config[0].channel == "CHANNEL_STANDARD" &&
+      google_container_cluster.this.logging_config[0].enable_components == toset(["SYSTEM_COMPONENTS", "WORKLOADS"]) &&
+      contains(google_container_cluster.this.monitoring_config[0].enable_components, "SYSTEM_COMPONENTS") &&
+      google_container_cluster.this.monitoring_config[0].managed_prometheus[0].enabled
+    )
+    error_message = "Require standard Gateway API, system and workload logs, system metrics and managed Prometheus."
+  }
+}
+
 run "custom_workers" {
   command = plan
 

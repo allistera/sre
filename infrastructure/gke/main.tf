@@ -17,6 +17,25 @@ resource "google_container_cluster" "this" {
   # Leave this computed field unset during unlock to preserve legacy clusters.
   datapath_provider = var.preserve_dataplane_on_unlock ? null : "ADVANCED_DATAPATH"
 
+  gateway_api_config {
+    channel = "CHANNEL_STANDARD"
+  }
+
+  logging_config {
+    enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
+  }
+
+  monitoring_config {
+    enable_components = [
+      "SYSTEM_COMPONENTS", "STORAGE", "HPA", "POD", "DAEMONSET", "DEPLOYMENT",
+      "STATEFULSET", "CADVISOR", "KUBELET", "DCGM", "JOBSET",
+    ]
+
+    managed_prometheus {
+      enabled = true
+    }
+  }
+
   ip_allocation_policy {
     cluster_secondary_range_name  = "pods"
     services_secondary_range_name = "services"
