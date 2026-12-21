@@ -1,7 +1,9 @@
 """Sync the reviewed App of Apps revision using the workflow's kubeconfig."""
 
 import argparse
+import json
 import re
+import secrets
 import subprocess
 from pathlib import Path
 
@@ -49,14 +51,33 @@ def start_kyverno():
                    check=True)
 
 
+def ensure_grafana_admin():
+    # Argo CD re-renders Helm on refresh. Generate the password only once.
+    def exists(*args):
+        return subprocess.run(["kubectl", "get", *args, "--ignore-not-found", "-o", "name"],
+                              capture_output=True, check=True).stdout
+
+    if not exists("namespace", "monitoring"):
+        subprocess.run(["kubectl", "create", "namespace", "monitoring"], check=True)
+    if not exists("secret", "sre-grafana-admin", "-n", "monitoring"):
+        secret = {
+            "apiVersion": "v1", "kind": "Secret",
+            "metadata": {"name": "sre-grafana-admin", "namespace": "monitoring"},
+            "stringData": {"admin-user": "admin", "admin-password": secrets.token_urlsafe(32)},
+        }
+        subprocess.run(["kubectl", "create", "-f", "-"], input=json.dumps(secret),
+                       text=True, capture_output=True, check=True)
+
+
 def start_monitoring():
+    ensure_grafana_admin()
     sync("monitoring")
     subprocess.run(["kubectl", "wait", "--for=condition=Established",
                     "crd/prometheusrules.monitoring.coreos.com",
                     "crd/prometheuses.monitoring.coreos.com",
                     "crd/servicemonitors.monitoring.coreos.com", "--timeout=2m"],
                    check=True)
-    for name in ("monitoring-operator", "monitoring-kube-state-metrics"):
+    for name in ("monitoring-operator", "monitoring-kube-state-metrics", "monitoring-grafana"):
         subprocess.run(["kubectl", "-n", "monitoring", "rollout", "status",
                         f"deployment/{name}", "--timeout=5m"], check=True)
     subprocess.run(["kubectl", "-n", "monitoring", "wait", "--for=condition=Available",

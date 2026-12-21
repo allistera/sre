@@ -1,10 +1,11 @@
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sync_apps import deploy
+from sync_apps import deploy, ensure_grafana_admin
 
 
 @patch("sync_apps.subprocess.run")
@@ -31,11 +32,30 @@ class ApplicationDeploymentTest(unittest.TestCase):
             ["sync", "kyverno"], ["wait", "kyverno"],
             ["sync", "monitoring"], ["wait", "monitoring"],
         ])
-        self.assertIn("deployment/kyverno-admission-controller", commands[-7])
-        self.assertIn("crd/prometheusrules.monitoring.coreos.com", commands[-4])
-        self.assertIn("deployment/monitoring-operator", commands[-3])
-        self.assertIn("deployment/monitoring-kube-state-metrics", commands[-2])
+        self.assertIn("deployment/kyverno-admission-controller", commands[-10])
+        self.assertEqual(commands[-9][:4], ["kubectl", "get", "namespace", "monitoring"])
+        self.assertEqual(commands[-8][:4], ["kubectl", "get", "secret", "sre-grafana-admin"])
+        self.assertIn("crd/prometheusrules.monitoring.coreos.com", commands[-5])
+        self.assertIn("deployment/monitoring-operator", commands[-4])
+        self.assertIn("deployment/monitoring-kube-state-metrics", commands[-3])
+        self.assertIn("deployment/monitoring-grafana", commands[-2])
         self.assertIn("prometheus.monitoring.coreos.com/monitoring", commands[-1])
+
+    @patch("sync_apps.secrets.token_urlsafe", return_value="test-only")
+    def test_create_grafana_login_once(self, generate, run):
+        run.return_value.stdout = b""
+        ensure_grafana_admin()
+        self.assertEqual(run.call_args_list[1].args[0], ["kubectl", "create", "namespace", "monitoring"])
+        self.assertEqual(run.call_args.args[0], ["kubectl", "create", "-f", "-"])
+        self.assertTrue(run.call_args.kwargs["capture_output"])
+        secret = json.loads(run.call_args.kwargs["input"])
+        self.assertEqual(secret["metadata"], {"namespace": "monitoring", "name": "sre-grafana-admin"})
+        self.assertEqual(secret["stringData"], {"admin-user": "admin", "admin-password": "test-only"})
+        run.reset_mock()
+        run.return_value.stdout = b"present"
+        ensure_grafana_admin()
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ["get", "get"])
+        generate.assert_called_once()
 
     def test_independent_preflights_and_sync_order(self, run):
         policy = self.policies / "nested folder" / "policy.yaml"
@@ -69,17 +89,20 @@ class ApplicationDeploymentTest(unittest.TestCase):
             ("kyverno", "policies", "observability"),
             ("deployment/kyverno-admission-controller", "policies", "observability"),
             (str(policy), "policies", "observability"),
+            ("sre-grafana-admin", "observability", "policies"),
             ("monitoring", "observability", "policies"),
             ("crd/prometheusrules.monitoring.coreos.com", "observability", "policies"),
             ("deployment/monitoring-operator", "observability", "policies"),
             ("deployment/monitoring-kube-state-metrics", "observability", "policies"),
+            ("deployment/monitoring-grafana", "observability", "policies"),
             ("--for=condition=Available", "observability", "policies"),
             (str(alert), "observability", "policies"),
         ]:
             with self.subTest(failure=failure):
                 def fail_at(command, **kwargs):
-                    if failure in command:
+                    if failure in command and (failure != "monitoring" or command[0] == "argocd"):
                         raise subprocess.CalledProcessError(1, command)
+                    return subprocess.CompletedProcess(command, 0, stdout=b"present")
 
                 run.reset_mock()
                 run.side_effect = fail_at

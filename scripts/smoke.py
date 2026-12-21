@@ -146,7 +146,8 @@ def prometheus_ready(fetch):
               for g in api("rules").get("groups", [])}
     if not all(names <= loaded.get(group, set()) for group, names in expected.items()):
         return False
-    for expression in ('up{service="sample"} == 1', 'sample_requests_total > 0',
+    for expression in ('up{service="monitoring-grafana"} == 1',
+                       'up{service="sample"} == 1', 'sample_requests_total > 0',
                        'kube_node_info', 'sre_application{application="sre"}',
                        'sre:readiness_score{workload="sample"}',
                        'container_cpu_usage_seconds_total{namespace="default"}'):

@@ -3,8 +3,9 @@
 [![Checks on main][badge]][ci]
 
 Terraform provisions a regional Google Kubernetes Engine (GKE) Standard
-cluster. Argo CD deploys Kyverno policies and Prometheus alerts. The
-policies audit workloads in `default` without blocking admission.
+cluster. Argo CD deploys Kyverno policies, Prometheus alerts and Grafana
+dashboards. The policies audit workloads in `default` without blocking
+admission.
 
 [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) ·
 [Policy catalogue](docs/policies.md) · [Operations][ops] ·
@@ -21,6 +22,9 @@ flowchart TD
     D --> M[Prometheus Operator]
     K --> P[Admission policies]
     M --> R[Readiness alerts]
+    D --> G[Grafana dashboards]
+    G --> P1[Prometheus]
+    M --> P1
     D --> S[Sample service]
     S --> R
     R --> E[Alertmanager]
@@ -33,6 +37,8 @@ flowchart TD
 2. Complete the [one-time bootstrap](infrastructure/bootstrap/README.md).
 3. Follow the [deployment guide](docs/deployment.md) to preview the plan,
    approve a rollout, inspect the result or tear down the cluster.
+4. [Open Grafana](docs/runbooks/operations.md#inspect-metrics-and-dashboards)
+   using a local port forward.
 
 Pull requests and pushes to `main` only run checks. To validate a change
 locally, install the [development tools](CONTRIBUTING.md#requirements)
@@ -47,7 +53,7 @@ and run `make check`. This does not provision infrastructure.
 | [policies/](policies/) | Kyverno audit rules |
 | [sample/](sample/) | Internal HTTP service and readiness example |
 | [observability/](observability/) | Prometheus alerts, SLOs and scores |
-| [dashboards/](dashboards/) | Importable Grafana dashboards |
+| [dashboards/](dashboards/) | Five provisioned Grafana dashboards |
 | [scripts/](scripts/) | Planning, validation and rollout automation |
 | [tests/](tests/) | Policy fixtures, alert scenarios and automation tests |
 | [docs/runbooks/](docs/runbooks/) | Rollout and alert troubleshooting |

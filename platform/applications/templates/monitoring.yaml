@@ -16,6 +16,7 @@ spec:
     - repoURL: https://github.com/allistera/sre.git
       targetRevision: '{{ required "Set revision" .Values.revision }}'
       ref: values
+      path: dashboards
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

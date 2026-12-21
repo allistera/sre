@@ -36,7 +36,7 @@ resource kinds and destinations.
 | --- | --- | --- |
 | `kyverno` | [Kyverno values][kyverno] | Admission and reports |
 | `policies` | [Policies](../policies/) | Audit workloads |
-| `monitoring` | [Prometheus values][prom] | Collect and evaluate metrics |
+| `monitoring` | [Stack][prom] and [dashboards](../dashboards/) | Prometheus and Grafana |
 | `observability` | [Alerts](../observability/alerts/) | Evaluate metrics |
 | `sample` | [Sample](../sample/) | Exercise the rollout and audit checks |
 
@@ -46,9 +46,9 @@ internal. After the root syncs, two sequences run in order.
 
 1. Wait for Kyverno CRDs and the admission controller, then dry-run and
    sync policies.
-2. Wait for monitoring CRDs, Prometheus Operator, kube-state-metrics and
-   Prometheus availability, then dry-run and sync observability.
-
+2. Create the Grafana admin Secret if missing. Sync monitoring and wait
+   for its CRDs, Prometheus Operator, kube-state-metrics, Grafana and
+   Prometheus before the observability dry run and sync.
 3. Once both sequences succeed, dry-run and sync the sample service,
    then run [deployment checks](runbooks/operations.md).
 
@@ -66,6 +66,9 @@ Prometheus selects rules labelled `release: monitoring` in `default` and
 scrapes kube-state-metrics in `monitoring`. The ServiceMonitor preserves
 workload namespace labels. The exporter also watches Argo CD Applications
 and Kyverno PolicyReports. Prometheus scrapes kubelet usage and the sample.
+Grafana mounts a ConfigMap from the dashboard chart at the same Git
+revision. Helm resolves the JSON import placeholders to the provisioned
+Prometheus data source. Grafana needs no Kubernetes API access.
 Alertmanager reads a separately managed email configuration. See the
 [operations guide](runbooks/operations.md) for retention and setup.
 

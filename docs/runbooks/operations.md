@@ -4,7 +4,8 @@
 
 The [workflow](../../.github/workflows/kubernetes-deployment.yml) checks all
 workers, Argo CD health and sync, the four Kyverno controllers, audit
-policies, sample HTTP response, policy reports, metrics and rule health.
+policies, sample HTTP response, policy reports, metrics, the Grafana
+scrape target and rule health.
 Failure summaries contain counts and known waiting reasons. Inspect the
 [rollout runbook](rollout.md) privately for more detail.
 
@@ -57,11 +58,31 @@ Compare the full policy list with the report before treating it as complete.
 
 ## Inspect metrics and dashboards
 
-Use the existing Grafana instance with a Prometheus data source that
-can **privately** reach the monitoring service. Import each JSON file in
-[dashboards](../../dashboards/) and choose that data source. No public
-endpoint or Grafana server is provisioned. For local Prometheus inspection
-use the following command on a machine with cluster access.
+After an approved deployment, [connect to the cluster][connect]. Grafana
+uses an internal Service. Keep this command running in a terminal.
+
+```sh
+kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+```
+
+Open [Grafana](http://localhost:3000) and sign in as `admin`. The workflow
+creates the `sre-grafana-admin` Secret once per cluster. On macOS, copy
+the password to the clipboard from another terminal without printing it.
+
+```sh
+kubectl -n monitoring get secret sre-grafana-admin \
+  -o jsonpath='{.data.admin-password}' | base64 -d | pbcopy
+```
+
+Clear the clipboard after signing in with `pbcopy </dev/null`. Open
+**Dashboards** and select **SRE**. The [five dashboards](../../dashboards/)
+already use the in-cluster Prometheus service. Grafana uses ephemeral
+storage. Keep dashboard changes in Git because replacing the Pod resets
+local edits and accounts to the provisioned configuration.
+
+[connect]: ../../infrastructure/gke/README.md#connect-and-inspect-applications-locally
+
+To inspect Prometheus directly, forward its service separately.
 
 ```sh
 kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090

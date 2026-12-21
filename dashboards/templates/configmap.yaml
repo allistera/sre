@@ -1,0 +1,22 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sre-dashboards
+  namespace: '{{ .Release.Namespace }}'
+data:
+  application.json: |
+    {{- .Files.Get "application.json"
+        | replace "${DS_PROMETHEUS}" "prometheus" | nindent 4 }}
+  cluster.json: |
+    {{- .Files.Get "cluster.json"
+        | replace "${DS_PROMETHEUS}" "prometheus" | nindent 4 }}
+  compliance.json: |
+    {{- .Files.Get "compliance.json"
+        | replace "${DS_PROMETHEUS}" "prometheus" | nindent 4 }}
+  costs.json: |
+    {{- .Files.Get "costs.json"
+        | replace "${DS_PROMETHEUS}" "prometheus" | nindent 4 }}
+  slos.json: |
+    {{- .Files.Get "slos.json"
+        | replace "${DS_PROMETHEUS}" "prometheus" | nindent 4 }}
