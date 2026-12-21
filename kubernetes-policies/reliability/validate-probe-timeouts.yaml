@@ -1,0 +1,27 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: validate-probe-timeouts
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+  validations:
+    - expression: >-
+        object.spec.template.spec.containers.all(c,
+          [c.?livenessProbe, c.?readinessProbe, c.?startupProbe].all(p,
+            !p.hasValue() ||
+            (p.value().?timeoutSeconds.orValue(1) >= 1 &&
+             p.value().?timeoutSeconds.orValue(1) <=
+               p.value().?periodSeconds.orValue(10))))
+      message: >-
+        Set each probe timeout between one second and its probe period.

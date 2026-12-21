@@ -1,0 +1,24 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unready
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+        tier: worker
+    spec:
+      containers:
+        - name: worker
+          image: example.org/worker:latest
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            timeoutSeconds: 6
+            periodSeconds: 5

@@ -12,13 +12,14 @@ import yaml
 
 DEPLOYMENTS = Path("kubernetes-deployments")
 KUBERNETES = "1.36.0"
+ALERTS = Path("kubernetes-policies/monitoring/production-readiness-alerts.yaml")
 
 
 def render(chart, release, output, *options):
     options = ["--kube-version", KUBERNETES, "--namespace", release, *options]
     subprocess.run(["helm", "lint", chart, *options], check=True)
     with output.open("w") as stream:
-        subprocess.run(["helm", "template", release, chart, *options],
+        subprocess.run(["helm", "template", release, chart, "--include-crds", *options],
                        stdout=stream, check=True)
 
 
@@ -47,6 +48,44 @@ def check_kyverno_probes(manifest):
                 raise SystemExit(f"{name} {probe} targets {port}, expected HTTPS port {ports['https']}")
 
 
+class MonitoringLoader(yaml.SafeLoader):
+    """Prometheus CRDs use an unquoted equals sign in matcher enums."""
+
+
+MonitoringLoader.add_constructor("tag:yaml.org,2002:value", MonitoringLoader.construct_scalar)
+
+
+def check_monitoring(work, manifest):
+    objects = {(o["kind"], o["metadata"]["name"]): o
+               for o in yaml.load_all(manifest.read_text(), Loader=MonitoringLoader) if o}
+    prom = objects["Prometheus", "monitoring"]["spec"]
+    monitor = objects["ServiceMonitor", "monitoring-kube-state-metrics"]
+    alerts = yaml.safe_load(ALERTS.read_text())
+    for prefix, obj in (("rule", alerts), ("serviceMonitor", monitor)):
+        metadata = obj["metadata"]
+        namespace = prom[prefix + "NamespaceSelector"]["matchLabels"]
+        selector = prom[prefix + "Selector"]["matchLabels"]
+        if (namespace != {"kubernetes.io/metadata.name": metadata["namespace"]}
+                or not selector.items() <= metadata["labels"].items()):
+            raise SystemExit(f"Prometheus does not select {metadata['name']}")
+    if not any(e["port"] == "http" and e.get("honorLabels")
+               for e in monitor["spec"]["endpoints"]):
+        raise SystemExit("Preserve the workload namespace on kube-state-metrics samples")
+
+    rules = work / "rules.yaml"
+    rules.write_text(yaml.safe_dump(alerts["spec"]))
+    subprocess.run(["promtool", "check", "rules", rules], check=True)
+    for plural in ("prometheuses", "servicemonitors", "prometheusrules"):
+        crd = objects["CustomResourceDefinition", plural + ".monitoring.coreos.com"]
+        write_schema(work, crd["spec"], "v1")
+
+
+def write_schema(work, spec, version):
+    schema = next(v["schema"]["openAPIV3Schema"] for v in spec["versions"]
+                  if v["name"] == version and v["served"])
+    (work / (spec["names"]["kind"].lower() + ".json")).write_text(json.dumps(schema))
+
+
 def validate(work):
     argocd = DEPLOYMENTS / "argocd"
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -59,19 +98,23 @@ def validate(work):
            f'{parameter["name"]}={parameter["value"]}')
     apps = {app["metadata"]["name"]: app["spec"]
             for app in yaml.safe_load_all(children.read_text())}
-    chart, values = apps["kyverno"]["sources"]
-    if any(src["targetRevision"] != revision
-           for src in (source, values, apps["policies"]["source"])):
+    if any(src["targetRevision"] != revision for src in (source, apps["policies"]["source"])):
         raise SystemExit("Every Git source must pin the same revision")
-    values_path = chart["helm"]["valueFiles"][0].removeprefix(f'${values["ref"]}/')
     argo = upstream(work, "argo-cd", "https://argoproj.github.io/argo-helm",
                     (argocd / "chart-version").read_text().strip(),
                     "argocd", argocd / "values.yaml")
-    kyverno = upstream(work, chart["chart"], chart["repoURL"], chart["targetRevision"],
-                       "kyverno", values_path)
-    check_kyverno_probes(kyverno)
+    manifests = {}
+    for name in ("kyverno", "monitoring"):
+        chart, values = apps[name]["sources"]
+        if values["targetRevision"] != revision:
+            raise SystemExit(f"{name} values must pin the dispatched revision")
+        path = chart["helm"]["valueFiles"][0].removeprefix(f'${values["ref"]}/')
+        manifests[name] = upstream(work, chart["chart"], chart["repoURL"],
+                                   chart["targetRevision"], name, path)
+    check_kyverno_probes(manifests["kyverno"])
+    check_monitoring(work, manifests["monitoring"])
 
-    # kubeconform's default registry omits CRDs and Argo-specific resources.
+    # The default registry omits CRDs and custom resources.
     url = (f"https://raw.githubusercontent.com/kubernetes/kubernetes/v{KUBERNETES}"
            "/api/openapi-spec/v3/apis__apiextensions.k8s.io__v1_openapi.json")
     api = json.loads(subprocess.check_output(["curl", "-fsSL", "--retry", "3", url]))
@@ -83,14 +126,11 @@ def validate(work):
     }))
     for obj in yaml.safe_load_all(argo.read_text()):
         if obj and obj["kind"] == "CustomResourceDefinition":
-            spec = obj["spec"]
-            schema = next(v["schema"]["openAPIV3Schema"] for v in spec["versions"]
-                          if v["name"] == "v1alpha1")
-            (work / (spec["names"]["kind"].lower() + ".json")).write_text(json.dumps(schema))
+            write_schema(work, obj["spec"], "v1alpha1")
 
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
-                    "-schema-location", "default", argo, kyverno,
+                    "-schema-location", "default", argo, *manifests.values(), ALERTS,
                     argocd / "projects.yaml", root, children], check=True)
 
 

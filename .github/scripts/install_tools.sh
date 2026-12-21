@@ -20,6 +20,9 @@ case "$1" in
     download https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz kubeconform.tar.gz \
       9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
     tar -xzf kubeconform.tar.gz -C bin kubeconform
+    download https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz prometheus.tar.gz \
+      9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+    tar -xzf prometheus.tar.gz -C bin --strip-components=1 prometheus-3.17.0.linux-amd64/promtool
     if [[ -n "$tests" ]]; then
       download https://github.com/kyverno/kyverno/releases/download/v1.20.0/kyverno-cli_v1.20.0_linux_x86_64.tar.gz kyverno.tar.gz \
         06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2

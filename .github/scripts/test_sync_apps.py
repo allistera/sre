@@ -25,8 +25,13 @@ class ApplicationDeploymentTest(unittest.TestCase):
         self.assertEqual([cmd[2:4] for cmd in commands if cmd[0] == "argocd"], [
             ["sync", "sre"], ["wait", "sre"],
             ["sync", "kyverno"], ["wait", "kyverno"],
+            ["sync", "monitoring"], ["wait", "monitoring"],
         ])
-        self.assertIn("deployment/kyverno-admission-controller", commands[-1])
+        self.assertIn("deployment/kyverno-admission-controller", commands[-7])
+        self.assertIn("crd/prometheusrules.monitoring.coreos.com", commands[-4])
+        self.assertIn("deployment/monitoring-operator", commands[-3])
+        self.assertIn("deployment/monitoring-kube-state-metrics", commands[-2])
+        self.assertIn("prometheus.monitoring.coreos.com/monitoring", commands[-1])
 
     def test_all_policies_dry_run_before_sync(self, run):
         policy = self.root / "resources" / "nested folder" / "policy.yaml"
@@ -37,7 +42,7 @@ class ApplicationDeploymentTest(unittest.TestCase):
         (self.root / "empty.yaml").touch()
         deploy(self.revision, self.root)
         commands = [c.args[0] for c in run.call_args_list]
-        self.assertIn("rollout", commands[-4])
+        self.assertIn("--for=condition=Available", commands[-4])
         self.assertEqual(commands[-3], [
             "kubectl", "apply", "--server-side", "--dry-run=server",
             "--namespace=default", "--field-manager=argocd-controller",
@@ -48,7 +53,11 @@ class ApplicationDeploymentTest(unittest.TestCase):
 
     def test_failed_readiness_or_dry_run_stops_policy_sync(self, run):
         (self.root / "rule.yaml").write_text("kind: ClusterPolicy\n")
-        for failure in ("kyverno", "rollout", "--dry-run=server"):
+        for failure in ("kyverno", "rollout", "monitoring",
+                        "crd/prometheusrules.monitoring.coreos.com",
+                        "deployment/monitoring-operator",
+                        "deployment/monitoring-kube-state-metrics",
+                        "--for=condition=Available", "--dry-run=server"):
             with self.subTest(failure=failure):
                 def fail_at(command, **kwargs):
                     if failure in command:

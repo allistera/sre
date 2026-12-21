@@ -1,0 +1,34 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: production-readiness-alerts
+  namespace: default
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: production-readiness
+      rules:
+        - alert: DeploymentReplicasUnavailable
+          expr: >-
+            kube_deployment_spec_replicas{namespace="default"}
+            > kube_deployment_status_replicas_available{namespace="default"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Deployment {{ $labels.namespace }}/{{ $labels.deployment }}
+              has fewer available replicas than requested.
+        - alert: StatefulSetReplicasNotReady
+          expr: >-
+            kube_statefulset_replicas{namespace="default"}
+            > kube_statefulset_status_replicas_ready{namespace="default"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              StatefulSet {{ $labels.namespace }}/{{ $labels.statefulset }}
+              has fewer ready replicas than requested.
