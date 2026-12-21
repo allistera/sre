@@ -67,6 +67,10 @@ spec:
     - group: monitoring.coreos.com
       kind: Prometheus
     - group: monitoring.coreos.com
+      kind: Alertmanager
+    - group: ''
+      kind: ConfigMap
+    - group: monitoring.coreos.com
       kind: ServiceMonitor
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -83,6 +87,8 @@ spec:
   clusterResourceWhitelist:
     - group: policies.kyverno.io
       kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
     - group: kyverno.io
       kind: ClusterPolicy
     - group: admissionregistration.k8s.io
@@ -109,3 +115,26 @@ spec:
   namespaceResourceWhitelist:
     - group: monitoring.coreos.com
       kind: PrometheusRule
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: sample
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/allistera/sre.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: default
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: ConfigMap
+    - group: ''
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: networking.k8s.io
+      kind: NetworkPolicy

@@ -42,6 +42,7 @@ def start_kyverno():
     sync("kyverno")
     subprocess.run(["kubectl", "wait", "--for=condition=Established",
                     "crd/validatingpolicies.policies.kyverno.io",
+                    "crd/imagevalidatingpolicies.policies.kyverno.io",
                     "crd/clusterpolicies.kyverno.io", "--timeout=2m"], check=True)
     subprocess.run(["kubectl", "-n", "kyverno", "rollout", "status",
                     "deployment/kyverno-admission-controller", "--timeout=5m"],
@@ -97,4 +98,6 @@ def deploy(revision, policies=Path("policies"), observability=Path("observabilit
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
+    sample = manifest_files(Path("sample"))
     deploy(parser.parse_args().revision)
+    sync_manifests("sample", sample)
