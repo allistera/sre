@@ -115,16 +115,21 @@ def fingerprint(plan, mode, bucket):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def current_machine_type():
-    # Keep state in memory. Only the machine type is needed for the unlock plan.
+def unlock_options():
+    # Keep state in memory and preserve settings that would otherwise roll out.
     state = json.loads(subprocess.check_output(["terraform", "show", "-json"]))
     resources = state.get("values", {}).get("root_module", {}).get("resources", [])
-    for resource in resources:
-        if resource["address"] == NODE_POOL:
-            configs = resource["values"].get("node_config")
-            if configs and configs[0].get("machine_type"):
-                return configs[0]["machine_type"]
-    raise SystemExit("Cannot determine the primary worker machine type for unlock.")
+    values = {r["address"]: r["values"] for r in resources}
+    configs = values.get(NODE_POOL, {}).get("node_config")
+    if not configs or not configs[0].get("machine_type"):
+        raise SystemExit("Cannot determine the primary worker machine type for unlock.")
+    if CLUSTER not in values:
+        raise SystemExit("Cannot determine the cluster settings for unlock.")
+    secret_manager = values[CLUSTER].get("secret_manager_config") or []
+    enabled = bool(secret_manager and secret_manager[0]["enabled"])
+    return [f"-var=machine_type={configs[0]['machine_type']}",
+            f"-var=enable_secret_manager={json.dumps(enabled)}",
+            "-var=preserve_dataplane_on_unlock=true"]
 
 
 def run(stage):
@@ -157,8 +162,7 @@ def run(stage):
             args.append("-destroy")
         elif mode == "unlock":
             # Keep the full plan so review still rejects any unrelated changes.
-            args.extend([f"-var=machine_type={current_machine_type()}",
-                         "-var=preserve_dataplane_on_unlock=true"])
+            args.extend(unlock_options())
         result = subprocess.run(args, stdout=subprocess.DEVNULL)
         if result.returncode not in (0, 2):
             raise SystemExit("Terraform failed to generate a plan.")

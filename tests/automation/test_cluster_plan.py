@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cluster_plan import CLUSTER, check_request, check_target, fingerprint, review, run
+from cluster_plan import CLUSTER, check_request, check_target, fingerprint, review, run, unlock_options
 
 
 def plan(actions, before=None, after=None, address=CLUSTER):
@@ -145,7 +145,8 @@ class PlanExecutionTest(unittest.TestCase):
             "address": "google_container_node_pool.primary",
             "values": {"node_config": [{"machine_type": "e2-standard-2"}]},
         }
-        state = json.dumps({"values": {"root_module": {"resources": [pool]}}})
+        cluster = {"address": CLUSTER, "values": {"secret_manager_config": [{"enabled": False}]}}
+        state = json.dumps({"values": {"root_module": {"resources": [pool, cluster]}}})
         before = {"project": "test", "name": "sre", "location": "europe-west2",
                   "deletion_protection": True}
         unlock = plan(["update"], before, dict(before, deletion_protection=False))
@@ -158,8 +159,17 @@ class PlanExecutionTest(unittest.TestCase):
             args = call.args[0]
             if args[1] == "plan":
                 self.assertIn("-var=machine_type=e2-standard-2", args)
+                self.assertIn("-var=enable_secret_manager=false", args)
                 self.assertIn("-var=preserve_dataplane_on_unlock=true", args)
                 self.assertFalse(any(arg.startswith("-target") for arg in args))
+
+    def test_unlock_after_managed_services_rollout(self):
+        self.show.return_value = json.dumps({"values": {"root_module": {"resources": [
+            {"address": CLUSTER, "values": {"secret_manager_config": [{"enabled": True}]}},
+            {"address": "google_container_node_pool.primary",
+             "values": {"node_config": [{"machine_type": "e2-standard-2"}]}},
+        ]}}})
+        self.assertIn("-var=enable_secret_manager=true", unlock_options())
 
     def test_unlock_stops_without_a_recorded_machine_type(self):
         os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")

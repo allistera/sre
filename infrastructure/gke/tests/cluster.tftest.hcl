@@ -28,11 +28,11 @@ run "regional_standard" {
       google_container_node_pool.primary.cluster == output.cluster_name &&
       google_container_node_pool.primary.location == output.location &&
       google_container_node_pool.primary.node_count == 1 &&
-      google_container_node_pool.primary.node_config[0].machine_type == "e2-medium" &&
+      google_container_node_pool.primary.node_config[0].machine_type == "e2-standard-2" &&
       google_container_node_pool.primary.management[0].auto_repair &&
       google_container_node_pool.primary.management[0].auto_upgrade
     )
-    error_message = "Expected one managed e2-medium worker per zone."
+    error_message = "Expected one managed e2-standard-2 worker per zone."
   }
 
   assert {
@@ -73,12 +73,14 @@ run "managed_services" {
 
   assert {
     condition = (
+      google_container_cluster.this.secret_manager_config[0].enabled &&
+      google_container_cluster.this.managed_opentelemetry_config[0].scope == "COLLECTION_AND_INSTRUMENTATION_COMPONENTS" &&
       google_container_cluster.this.gateway_api_config[0].channel == "CHANNEL_STANDARD" &&
       google_container_cluster.this.logging_config[0].enable_components == toset(["SYSTEM_COMPONENTS", "WORKLOADS"]) &&
       contains(google_container_cluster.this.monitoring_config[0].enable_components, "SYSTEM_COMPONENTS") &&
       google_container_cluster.this.monitoring_config[0].managed_prometheus[0].enabled
     )
-    error_message = "Require standard Gateway API, system and workload logs, system metrics and managed Prometheus."
+    error_message = "Require Secret Manager, Gateway API, logs, metrics, managed Prometheus and OpenTelemetry."
   }
 }
 

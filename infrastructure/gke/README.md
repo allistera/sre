@@ -14,14 +14,14 @@ bootstrapped node identity.
 The cluster uses the Regular release channel and a separately managed
 `primary` pool. Creating it without a default pool requires
 [GKE 1.36.4-gke.1469000 or later](https://registry.terraform.io/providers/hashicorp/google/8.12.0/docs/resources/container_cluster#initial_node_count).
-The pool defaults to one `e2-medium` worker per zone, normally three workers
+The pool defaults to one `e2-standard-2` worker per zone, normally three workers
 across the [regional cluster](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/regional-clusters).
 Review `nodes_per_zone` and `machine_type` before applying. Worker VMs incur
 charges while idle. The pool uses automatic repairs and upgrades, a fixed
 node count and Workload Identity Federation for GKE.
 
-Each [shared-core e2-medium](https://docs.cloud.google.com/compute/docs/general-purpose-machines#e2-shared-core)
-has 4 GB of memory.
+Each `e2-standard-2` has two vCPUs and 8 GB of memory. The larger pool
+leaves room for managed collectors, the CSI driver and application Pods.
 [GKE reserves part of each node](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/plan-node-sizes)
 for system components. Check for pending Pods, evictions and OOM kills during
 Argo CD, Kyverno and Prometheus startup.
@@ -36,6 +36,16 @@ Check for overlap before connecting other networks.
 The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts)
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
+
+## Secret Manager
+
+The [GKE Secret Manager add-on][csi] mounts secrets through the managed
+CSI driver using workload identity. To consume a secret, grant the
+specific workload access on that secret and configure its
+`SecretProviderClass` and volume. No secret values are stored in Git.
+Grafana and Alertmanager still use their existing Kubernetes Secrets.
+
+[csi]: https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component
 
 ## Gateway API and managed observability
 
@@ -54,11 +64,22 @@ The managed collector uses its own discovery resources. It does not
 automatically copy the in-cluster ServiceMonitors. Review ingestion costs
 before adding more targets.
 
+[GKE managed OpenTelemetry][otel] provides the collector and
+instrumentation components. Applications opt in separately. For OTLP
+over HTTP, the in-cluster endpoint is
+`http://opentelemetry-collector.gke-managed-otel.svc.cluster.local:4318`.
+The sample continues to expose Prometheus metrics. The deployment does
+not inject SDKs into workloads or open their egress.
+
+[otel]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/managed-otel-gke
+
 After connecting, check the managed classes, controller and collectors.
 Expect an accepted GKE GatewayClass, a ready ExternalDNS deployment and a
 ready logging, metrics and Prometheus collector on each worker.
 
 ```sh
+kubectl get csidriver secrets-store-gke.csi.k8s.io
+kubectl -n gke-managed-otel get service opentelemetry-collector
 kubectl get gatewayclasses
 kubectl -n external-dns get deployment external-dns
 kubectl -n external-dns logs deployment/external-dns --tail=10
@@ -172,7 +193,8 @@ terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
 
 Use matching project, region and cluster name values in `terraform.tfvars`.
 Set `deletion_protection = false` and `preserve_dataplane_on_unlock = true`
-for the unlock plan only. Verify that only deletion protection changes,
+for the unlock plan only. Match `machine_type` and `enable_secret_manager`
+to the deployed settings. Verify that only deletion protection changes,
 then apply the reviewed plan before running `terraform destroy`. This
 removes the cluster and network. Keep the separate bootstrap root and
 state bucket intact.

@@ -76,10 +76,10 @@ run "managed_services" {
   command = plan
 
   assert {
-    condition = alltrue([for service in ["certificatemanager", "dns", "logging", "monitoring"] :
+    condition = alltrue([for service in ["certificatemanager", "cloudtrace", "dns", "logging", "monitoring", "secretmanager", "telemetry"] :
       !google_project_service.required["${service}.googleapis.com"].disable_on_destroy
     ])
-    error_message = "Keep the certificate, DNS, logging and monitoring APIs enabled."
+    error_message = "Keep the connectivity, Secret Manager and observability APIs enabled."
   }
 
   assert {

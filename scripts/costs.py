@@ -23,13 +23,14 @@ def estimate(plan, env):
                  if o["address"] == "google_container_node_pool.primary"), {})
     configs = pool.get("node_config") or [{}]
     workers = pool.get("node_count")
-    if not workers or (configs[0].get("machine_type") != "e2-medium"
-                       and not env.get("WORKER_GBP_HOUR")):
+    rates = {"e2-medium": "0.03", "e2-standard-2": "0.06"}
+    rate = rates.get(configs[0].get("machine_type"))
+    if not workers or (not rate and not env.get("WORKER_GBP_HOUR")):
         return "Cost estimate unavailable. Check worker count and machine rate.", False
     locations = pool.get("node_locations")
     zones = len(locations) if locations else 3
     count = workers * zones
-    worker = setting(env, "WORKER_GBP_HOUR", "0.03")
+    worker = setting(env, "WORKER_GBP_HOUR", rate)
     fixed = setting(env, "PLATFORM_GBP_HOUR", "0.06")
     budget = setting(env, "MONTHLY_BUDGET_GBP", "100")
     amount = (worker * count + fixed) * 730

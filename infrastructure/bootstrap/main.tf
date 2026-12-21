@@ -6,6 +6,7 @@ resource "google_project_service" "required" {
   for_each = toset([
     "certificatemanager.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "cloudtrace.googleapis.com",
     "compute.googleapis.com",
     "container.googleapis.com",
     "dns.googleapis.com",
@@ -13,8 +14,10 @@ resource "google_project_service" "required" {
     "iamcredentials.googleapis.com",
     "logging.googleapis.com",
     "monitoring.googleapis.com",
+    "secretmanager.googleapis.com",
     "storage.googleapis.com",
     "sts.googleapis.com",
+    "telemetry.googleapis.com",
   ])
   project            = var.project_id
   service            = each.key

@@ -17,6 +17,18 @@ resource "google_container_cluster" "this" {
   # Leave this computed field unset during unlock to preserve legacy clusters.
   datapath_provider = var.preserve_dataplane_on_unlock ? null : "ADVANCED_DATAPATH"
 
+  secret_manager_config {
+    enabled = var.enable_secret_manager
+  }
+
+  # Like the dataplane, the provider retains this computed block if omitted.
+  dynamic "managed_opentelemetry_config" {
+    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    content {
+      scope = "COLLECTION_AND_INSTRUMENTATION_COMPONENTS"
+    }
+  }
+
   gateway_api_config {
     channel = "CHANNEL_STANDARD"
   }
