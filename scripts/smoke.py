@@ -135,7 +135,15 @@ def forward(namespace, service, port):
                 process.terminate()
 
 
-def prometheus_ready(fetch):
+def scaling_ready(hpa, budget):
+    active = any(c["type"] == "ScalingActive" and c["status"] == "True"
+                 for c in hpa.get("status", {}).get("conditions", []))
+    status = budget.get("status", {})
+    return (active and status.get("currentHealthy", 0) >= 2
+            and status.get("disruptionsAllowed", 0) >= 1)
+
+
+def prometheus_ready(fetch, started):
     def api(path):
         result = json.loads(fetch("/api/v1/" + path))
         return result["data"] if result["status"] == "success" else {}
@@ -148,6 +156,9 @@ def prometheus_ready(fetch):
         return False
     for expression in ('up{service="monitoring-grafana"} == 1',
                        'up{service="sample"} == 1', 'sample_requests_total > 0',
+                       'sre:sample_available == 1',
+                       'kube_cronjob_status_last_successful_time{namespace="default",'
+                       'cronjob="sample-synthetic"} >= ' + str(started),
                        'kube_node_info', 'sre_application{application="sre"}',
                        'sre:readiness_score{workload="sample"}',
                        'container_cpu_usage_seconds_total{namespace="default"}'):
@@ -158,7 +169,7 @@ def prometheus_ready(fetch):
 
 def diagnostics():
     summary("### Failure diagnostics")
-    for ns in ("argocd", "kyverno", "monitoring", "default"):
+    for ns in ("argocd", "kyverno", "external-dns", "gmp-system", "gke-managed-otel", "monitoring", "default"):
         try:
             pods = items("pods", ns)
             reasons = Counter()
@@ -176,18 +187,23 @@ def diagnostics():
 
 
 def main():
+    started = int(time.time())
     summary("### Deployment report")
     verify("All workers ready", lambda: nodes_ready(items("nodes")))
     verify("All Argo CD applications healthy and synced",
            lambda: apps_ready(items("applications.argoproj.io", "argocd")))
     verify("Kyverno controllers available", controllers_ready)
     verify("Expected audit policies installed", policies_ready)
+    verify("Sample HPA active and disruption budget allows maintenance", lambda: scaling_ready(
+        json.loads(kubectl("-n", "default", "get", "hpa/sample", "-o", "json")),
+        json.loads(kubectl("-n", "default", "get", "pdb/sample", "-o", "json"))))
     with forward("default", "sample", 8080) as fetch:
         verify("Sample HTTP response", lambda: fetch("/") == b"sample ready\n", 60)
     audit_probe()
     with forward("monitoring", "monitoring-prometheus", 9090) as fetch:
-        verify("Prometheus targets, workload metrics and rules",
-               lambda: prometheus_ready(fetch), 420)
+        verify("Prometheus targets, fresh Service probe, workload metrics and SLO rules",
+               lambda: prometheus_ready(fetch, started), 420)
+    summary("Phase 7 — Optional advanced capabilities skipped. Kyverno provides phase 3 audits.")
 
 
 if __name__ == "__main__":

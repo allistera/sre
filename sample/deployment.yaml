@@ -22,6 +22,9 @@ spec:
       maxSurge: 1
   template:
     metadata:
+      annotations:
+        checksum/server: >-
+          a22d6e94f4f064fed0d91cb93d7b1e5fc8b5de2569df1907c92fd22456e1237e
       labels:
         app: sample
     spec:

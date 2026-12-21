@@ -30,7 +30,7 @@ kubectl -n monitoring get deployments,prometheus
 ```
 
 - If the root failed, check its Git revision, source path and project
-  permissions. Both application sequences depend on it.
+  permissions. All later phases depend on it.
 - For `policies`, check Kyverno CRDs, admission controller availability
   and the failing server-side dry run. Confirm that controller probes
   resolve to the HTTPS port.
@@ -40,8 +40,14 @@ kubectl -n monitoring get deployments,prometheus
   to check the SRE folder and confirm the cluster health panels show data.
 - For `observability`, check the PrometheusRule CRD, operator, metrics
   exporter and Prometheus availability. Inspect the [alert runbook](replicas.md).
+- For managed services, verify the [bootstrap APIs](../../infrastructure/bootstrap/README.md)
+  and [collector and driver status](../../infrastructure/gke/README.md#gateway-api-and-managed-observability).
+  Check capacity and the accepted GatewayClass before retrying.
+- For the sample, inspect `kubectl -n default get hpa,pdb,cronjob,jobs`.
+  The network policies can be synced before the rest of the sample, and
+  the platform rules before the sample SLOs.
 
-Check both sequences because one may have completed. Fix or revert the
+Start with the first failed phase. Fix or revert the
 change on main and start a fresh approved `apply`. Verify the selected
 commit and all five children. Review obsolete resources separately.
 Automatic pruning is off.

@@ -15,35 +15,6 @@ spec:
       port: 8080
       targetPort: http
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: sample-default-deny
-  namespace: default
-spec:
-  podSelector:
-    matchLabels:
-      app: sample
-  policyTypes: [Ingress, Egress]
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: sample-monitoring
-  namespace: default
-spec:
-  podSelector:
-    matchLabels:
-      app: sample
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - port: 8080
----
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

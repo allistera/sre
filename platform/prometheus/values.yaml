@@ -91,7 +91,7 @@ kubelet:
     cAdvisor: true
 
 kube-state-metrics:
-  collectors: [deployments, statefulsets, pods, nodes, jobs]
+  collectors: [deployments, statefulsets, pods, nodes, jobs, cronjobs]
   metricLabelsAllowlist:
     - deployments=[owner,app.kubernetes.io/name]
     - statefulsets=[owner,app.kubernetes.io/name]

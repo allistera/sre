@@ -155,7 +155,7 @@ jobs:
           google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
         with:
           install_components: kubectl,gke-gcloud-auth-plugin
-      - name: Connect to the new cluster and wait for primary nodes
+      - name: 1 — Foundation — verify GKE and primary workers
         run: |
           export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
@@ -164,7 +164,23 @@ jobs:
           kubectl get --raw=/readyz
           kubectl wait --for=condition=Ready nodes \
             -l cloud.google.com/gke-nodepool=primary --timeout=5m
-      - name: Wait for GKE Gateway API and install ExternalDNS in dry-run mode
+          kubectl -n kube-system rollout status daemonset/anetd --timeout=5m
+      - name: 2 — Automation — install Argo CD
+        working-directory: platform/argocd
+        run: |
+          helm upgrade --install argocd argo-cd \
+            --repo https://argoproj.github.io/argo-helm \
+            --version "$(cat chart-version)" --values values.yaml \
+            --namespace argocd --create-namespace --wait --timeout 10m
+          kubectl config set-context --current --namespace=argocd
+      - name: 2 — Automation — pin GitOps applications to the approved commit
+        run: python3 scripts/sync_apps.py automation "$GITHUB_SHA"
+      - name: 3 — Security — verify Secret Manager and apply policies
+        run: |
+          kubectl wait --for=create csidriver/secrets-store-gke.csi.k8s.io \
+            --timeout=10m
+          python3 scripts/sync_apps.py security "$GITHUB_SHA"
+      - name: 4 — Connectivity — Gateway API and dry-run ExternalDNS
         working-directory: platform/external-dns
         run: |
           for crd in gatewayclasses gateways httproutes; do
@@ -181,16 +197,16 @@ jobs:
             --repo https://kubernetes-sigs.github.io/external-dns/ \
             --version "$(cat chart-version)" --values values.yaml \
             --namespace external-dns --create-namespace --wait --timeout 6m
-      - name: Bootstrap Argo CD and wait for its controllers
-        working-directory: platform/argocd
+      - name: 5 — Observability — verify collectors and deploy monitoring
         run: |
-          helm upgrade --install argocd argo-cd \
-            --repo https://argoproj.github.io/argo-helm \
-            --version "$(cat chart-version)" --values values.yaml \
-            --namespace argocd --create-namespace --wait --timeout 10m
-          kubectl config set-context --current --namespace=argocd
-      - name: Sync the root and all five applications
-        run: python3 scripts/sync_apps.py "$GITHUB_SHA"
+          kubectl -n gmp-system rollout status daemonset/collector --timeout=5m
+          kubectl -n gke-managed-otel wait --for=create \
+            service/opentelemetry-collector --timeout=10m
+          kubectl -n gke-managed-otel wait --for=condition=Ready pod \
+            -l app=opentelemetry-collector --timeout=5m
+          python3 scripts/sync_apps.py observability "$GITHUB_SHA"
+      - name: 6 — Reliability — sample, autoscaling, probes and SLOs
+        run: python3 scripts/sync_apps.py reliability "$GITHUB_SHA"
       - name: Verify rollout and publish deployment report
         run: pipx run scripts/smoke.py
       - name: Summarise failure without dumping cluster logs
