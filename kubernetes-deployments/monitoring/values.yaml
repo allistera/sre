@@ -1,0 +1,62 @@
+---
+fullnameOverride: monitoring
+cleanPrometheusOperatorObjectNames: true
+
+# Collect only the workload metrics needed by the readiness alerts.
+defaultRules:
+  create: false
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+kubernetesServiceMonitors:
+  enabled: false
+
+kube-state-metrics:
+  namespaces: default
+  collectors: [deployments, statefulsets]
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+
+prometheusOperator:
+  namespaces:
+    releaseNamespace: true
+    additional: [default]
+  prometheusInstanceNamespaces: [monitoring]
+  kubeletService:
+    enabled: false
+  # Avoid installing cluster-wide admission webhooks and certificate hooks.
+  admissionWebhooks:
+    enabled: false
+  tls:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+prometheus:
+  serviceAccount:
+    createTokenSecret: false
+  prometheusSpec:
+    retention: 24h
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    ruleNamespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    ruleSelector:
+      matchLabels:
+        release: monitoring
+    serviceMonitorNamespaceSelector: &monitoring
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+    podMonitorNamespaceSelector: *monitoring
+    probeNamespaceSelector: *monitoring
+    scrapeConfigNamespaceSelector: *monitoring

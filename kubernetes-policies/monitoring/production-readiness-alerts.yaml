@@ -1,11 +1,11 @@
 ---
-# +argocd:skip-file-rendering
-# Remove after configuring Prometheus Operator and kube-state-metrics.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: production-readiness-alerts
   namespace: default
+  labels:
+    release: monitoring
 spec:
   groups:
     - name: production-readiness

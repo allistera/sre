@@ -1,10 +1,10 @@
-# GKE Standard with Argo CD and Kyverno
+# GKE Standard with Argo CD, Kyverno and Prometheus
 
 [![Checks on main](https://github.com/allistera/sre/actions/workflows/kubernetes-deployment.yml/badge.svg?branch=main&event=push)](https://github.com/allistera/sre/actions/workflows/kubernetes-deployment.yml?query=branch%3Amain+event%3Apush)
 
 Terraform provisions a regional Google Kubernetes Engine (GKE) Standard
-cluster. Argo CD deploys Kyverno and Kubernetes policies. Pull requests
-and pushes to `main` run checks only.
+cluster. Argo CD deploys Kyverno, Prometheus Operator and the workload
+policies and alerts. Pull requests and pushes to `main` run checks only.
 
 [Deploy](#deploy-from-github-actions) · [Add policies](#add-policies) ·
 [Run checks](#checks) · [Tear down](#drift-and-teardown)
@@ -66,13 +66,16 @@ selected commit.
 Argo CD syncs the [App of Apps](https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/)
 in dependency order.
 
-1. [sre](kubernetes-deployments/applications/) creates or updates both child
+1. [sre](kubernetes-deployments/applications/) creates or updates the child
    applications in `argocd`.
 2. [kyverno](kubernetes-deployments/applications/templates/kyverno.yaml)
    installs the pinned chart. The workflow waits for the validation CRDs and
    admission controller.
-3. [policies](kubernetes-deployments/applications/templates/policies.yaml)
-   syncs after all enabled manifests pass a server-side dry run.
+3. [monitoring](kubernetes-deployments/applications/templates/monitoring.yaml)
+   installs Prometheus Operator, Prometheus and kube-state-metrics. The
+   workflow waits for their CRDs, deployments and Prometheus availability.
+4. [policies](kubernetes-deployments/applications/templates/policies.yaml)
+   syncs the policies and alerts after a server-side dry run.
 
 **If a sync fails**, the cluster may be partially deployed and still billable.
 Revert the change on `main` and run `apply` again. Automatic sync, self-healing
@@ -97,17 +100,26 @@ After deployment, inspect `kubectl get validatingpolicies.policies.kyverno.io`
 and `kubectl get policyreports -n default`. Verify reports with representative
 workloads before broadening the namespace selector or enabling enforcement.
 
-<details>
-<summary>Enable replica availability alerts</summary>
+### Replica availability alerts
 
-The [optional alerts](kubernetes-policies/monitoring/production-readiness-alerts.yaml)
-warn after ten minutes of unavailable Deployment replicas or unready
-StatefulSet replicas. Install Prometheus Operator, configure Prometheus to
-scrape kube-state-metrics and select this rule in `default`, then remove
-`# +argocd:skip-file-rendering` from the manifest. The workflow and Argo CD
-both skip files with this marker. Run `apply` to sync the rule.
+Every `apply` deploys the [readiness alerts](kubernetes-policies/monitoring/production-readiness-alerts.yaml).
+Prometheus selects rules labelled `release: monitoring` in `default`. The
+alerts fire when a Deployment has too few available replicas or a StatefulSet
+has too few ready replicas for ten minutes.
 
-</details>
+The [monitoring stack](kubernetes-deployments/monitoring/values.yaml) collects
+Deployment and StatefulSet metrics from `default`. Prometheus runs internally
+with 24 hours of ephemeral retention. Alerts appear in Prometheus. No external
+notifications are configured.
+
+With [cluster access](kubernetes-cluster/README.md#connect-and-inspect-applications-locally),
+run the following commands and open [Alerts](http://localhost:9090/alerts)
+to check that both rules are loaded.
+
+```sh
+kubectl -n default get prometheusrule production-readiness-alerts
+kubectl -n monitoring port-forward service/monitoring-prometheus 9090:9090
+```
 
 ### Add policies
 
@@ -118,8 +130,7 @@ both skip files with this marker. Run `apply` to sync the rule.
    Allowed resources include Kyverno validation rules, native admission
    policies and bindings, and `PrometheusRule`. Namespaced resources target
    `default`. Update the project and dry run for other kinds or namespaces.
-   Install required controllers and CRDs first, including the Prometheus
-   Operator for alerts.
+   Install any additional controllers and CRDs before adding their resources.
 3. Add `kyverno-test.yaml` and fixtures under
    [tests/kubernetes-policies/](tests/kubernetes-policies/). Verify live
    admission before expanding enforcement.
@@ -148,15 +159,16 @@ Keep Argo CD itself under Helm management. Update its
 ## Checks
 
 CI checks workflow syntax, YAML, shell scripts, both Terraform roots and
-three Helm charts. It validates rendered resources against Kubernetes and
-Argo CD schemas. Python and Terraform tests use mocks. Kyverno tests run
+four Helm charts. It validates Kubernetes, Argo CD and Prometheus schemas,
+checks rule and scrape selectors and runs `promtool check rules`.
+Python and Terraform tests use mocks. Kyverno tests run
 when `kyverno-test.yaml` fixtures exist. CI does not test live admission.
 
 <details>
 <summary>Run lint and validation locally</summary>
 
 Run from the repository root in Bash with Go, pipx, Helm 4.3.3,
-kubeconform 0.8.0, Terraform 1.17.3 and TFLint 0.66.0.
+kubeconform 0.8.0, promtool 3.17.0, Terraform 1.17.3 and TFLint 0.66.0.
 
 ```bash
 shopt -s nullglob

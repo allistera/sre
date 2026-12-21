@@ -20,11 +20,7 @@ def policy_files(directory):
             raise SystemExit(f"Refusing to deploy a symlink: {path}")
         if not path.is_file():
             continue
-        content = path.read_text()
-        # Match Argo CD directory rendering, including optional manifests.
-        if "+argocd:skip-file-rendering" in content:
-            continue
-        lines = (line.strip() for line in content.splitlines())
+        lines = (line.strip() for line in path.read_text().splitlines())
         if any(line not in ("", "---", "...") and not line.startswith("#")
                for line in lines):
             files.extend(["-f", str(path)])
@@ -47,6 +43,18 @@ def deploy(revision, directory=Path("kubernetes-policies")):
                     "crd/clusterpolicies.kyverno.io", "--timeout=2m"], check=True)
     subprocess.run(["kubectl", "-n", "kyverno", "rollout", "status",
                     "deployment/kyverno-admission-controller", "--timeout=5m"],
+                   check=True)
+    sync("monitoring")
+    subprocess.run(["kubectl", "wait", "--for=condition=Established",
+                    "crd/prometheusrules.monitoring.coreos.com",
+                    "crd/prometheuses.monitoring.coreos.com",
+                    "crd/servicemonitors.monitoring.coreos.com", "--timeout=2m"],
+                   check=True)
+    for name in ("monitoring-operator", "monitoring-kube-state-metrics"):
+        subprocess.run(["kubectl", "-n", "monitoring", "rollout", "status",
+                        f"deployment/{name}", "--timeout=5m"], check=True)
+    subprocess.run(["kubectl", "-n", "monitoring", "wait", "--for=condition=Available",
+                    "prometheus.monitoring.coreos.com/monitoring", "--timeout=5m"],
                    check=True)
     if not files:
         print("No populated policies. Skipping policy sync.")

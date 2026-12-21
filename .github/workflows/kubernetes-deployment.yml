@@ -63,7 +63,7 @@ jobs:
       contents: read
     steps:
       - *checkout
-      - name: Install Helm and kubeconform
+      - name: Install Helm, kubeconform and promtool
         run: bash .github/scripts/install_tools.sh validate
       - name: Lint charts and validate rendered resources
         run: pipx run .github/scripts/validate_apps.py
@@ -235,5 +235,5 @@ jobs:
             --version "$(cat chart-version)" --values values.yaml \
             --namespace argocd --create-namespace --wait --timeout 10m
           kubectl config set-context --current --namespace=argocd
-      - name: Sync root, Kyverno and populated policies in order
+      - name: Sync root, Kyverno, monitoring and policies in order
         run: python3 .github/scripts/sync_apps.py "$GITHUB_SHA"
