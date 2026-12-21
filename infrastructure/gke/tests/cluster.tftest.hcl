@@ -15,6 +15,8 @@ run "regional_standard" {
       output.project_id == var.project_id &&
       output.cluster_name == var.cluster_name &&
       output.location == var.region &&
+      google_container_cluster.this.release_channel[0].channel == "REGULAR" &&
+      google_container_cluster.this.min_master_version == "1.37.3-gke.1094000" &&
       !google_container_cluster.this.enable_autopilot &&
       google_container_cluster.this.initial_node_count == 0 &&
       google_container_cluster.this.deletion_protection
@@ -84,6 +86,24 @@ run "managed_services" {
   }
 }
 
+run "combined_upgrade_and_resize" {
+  command = plan
+
+  variables {
+    upgrade_workers = true
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.primary.version == google_container_cluster.this.min_master_version &&
+      google_container_node_pool.primary.management[0].auto_upgrade &&
+      google_container_node_pool.primary.node_config[0].machine_type == "e2-standard-2" &&
+      google_container_node_pool.primary.node_count == 1
+    )
+    error_message = "The upgrade must target the reviewed version and preserve per-zone sizing and automatic upgrades."
+  }
+}
+
 run "custom_workers" {
   command = plan
 
@@ -118,12 +138,13 @@ run "reject_invalid_inputs" {
   command = plan
 
   variables {
-    project_id     = ""
-    region         = "europe-west2-a"
-    cluster_name   = "Invalid_Name"
-    machine_type   = ""
-    nodes_per_zone = 0
+    project_id         = ""
+    region             = "europe-west2-a"
+    kubernetes_version = "1.37"
+    cluster_name       = "Invalid_Name"
+    machine_type       = ""
+    nodes_per_zone     = 0
   }
 
-  expect_failures = [var.project_id, var.region, var.cluster_name, var.machine_type, var.nodes_per_zone]
+  expect_failures = [var.project_id, var.region, var.cluster_name, var.machine_type, var.nodes_per_zone, var.kubernetes_version]
 }

@@ -1,3 +1,5 @@
+# The module defaults to a reviewed Regular release. Override only after checking availability.
+# kubernetes_version = "1.37.3-gke.1094000"
 project_id           = "your-project-id"
 region               = "europe-west2"
 cluster_name         = "sre-cluster"

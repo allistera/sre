@@ -5,6 +5,7 @@ resource "google_container_cluster" "this" {
   enable_autopilot    = false
   initial_node_count  = 0
   deletion_protection = var.deletion_protection
+  min_master_version  = var.kubernetes_version != "" ? var.kubernetes_version : null
 
   release_channel {
     channel = "REGULAR"
@@ -81,6 +82,9 @@ resource "google_container_node_pool" "primary" {
   cluster    = google_container_cluster.this.name
   location   = google_container_cluster.this.location
   node_count = var.nodes_per_zone
+
+  # New pools inherit the control plane. Avoid pinning auto-upgraded workers.
+  version = var.upgrade_workers ? google_container_cluster.this.min_master_version : null
 
   management {
     auto_repair  = true

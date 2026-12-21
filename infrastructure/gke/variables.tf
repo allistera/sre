@@ -31,6 +31,25 @@ variable "cluster_name" {
   }
 }
 
+variable "kubernetes_version" {
+  description = "Reviewed Regular channel minimum. Only unlock may preserve an unset minimum."
+  type        = string
+  default     = "1.37.3-gke.1094000"
+  nullable    = false
+
+  validation {
+    condition     = var.kubernetes_version == "" || can(regex("^[0-9]+[.][0-9]+[.][0-9]+-gke[.][0-9]+$", var.kubernetes_version))
+    error_message = "Use an exact GKE release, including the build number."
+  }
+}
+
+variable "upgrade_workers" {
+  description = "Set the pool version only when the existing workers are below the reviewed minimum."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "machine_type" {
   description = "Compute Engine machine type for the primary node pool."
   type        = string

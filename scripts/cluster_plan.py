@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -129,7 +130,31 @@ def unlock_options():
     enabled = bool(secret_manager and secret_manager[0]["enabled"])
     return [f"-var=machine_type={configs[0]['machine_type']}",
             f"-var=enable_secret_manager={json.dumps(enabled)}",
+            f"-var=kubernetes_version={values[CLUSTER].get('min_master_version') or ''}",
             "-var=preserve_dataplane_on_unlock=true"]
+
+
+def version_key(version):
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-gke\.(\d+)", version or "")
+    if not match:
+        raise SystemExit("Expected an exact GKE version.")
+    return tuple(map(int, match.groups()))
+
+
+def needs_worker_upgrade(plan):
+    changes = {r["address"]: r["change"] for r in plan.get("resource_changes", [])}
+    pool = changes.get(NODE_POOL, {}).get("before")
+    if not pool:
+        return False  # A new node pool inherits the control plane version.
+    target = changes[CLUSTER]["after"]["min_master_version"]
+    return version_key(pool["version"]) < version_key(target)
+
+
+def generate_plan(args, binary):
+    result = subprocess.run(args, stdout=subprocess.DEVNULL)
+    if result.returncode not in (0, 2):
+        raise SystemExit("Terraform failed to generate a plan.")
+    return json.loads(subprocess.check_output(["terraform", "show", "-json", binary])), result.returncode
 
 
 def run(stage):
@@ -163,10 +188,12 @@ def run(stage):
         elif mode == "unlock":
             # Keep the full plan so review still rejects any unrelated changes.
             args.extend(unlock_options())
-        result = subprocess.run(args, stdout=subprocess.DEVNULL)
-        if result.returncode not in (0, 2):
-            raise SystemExit("Terraform failed to generate a plan.")
-        plan = json.loads(subprocess.check_output(["terraform", "show", "-json", binary]))
+        plan, code = generate_plan(args, binary)
+        if mode in ("plan", "apply", "drift") and needs_worker_upgrade(plan):
+            # Use refreshed versions, then review and fingerprint the combined plan.
+            plan, code = generate_plan([*args, "-var=upgrade_workers=true"], binary)
+            if not needs_worker_upgrade(plan):
+                raise SystemExit("Worker version changed during planning. Start a fresh run.")
         if mode == "unlock" or mode in DESTROY_MODES:
             check_target(plan, project, cluster, env["TF_VAR_region"])
         summary = review(plan, mode)
@@ -179,7 +206,7 @@ def run(stage):
         with open(env["GITHUB_STEP_SUMMARY"], "a") as output:
             print(summary, file=output)
         if stage == "plan":
-            if mode == "drift" and result.returncode == 2:
+            if mode == "drift" and code == 2:
                 raise SystemExit("Drift detected. Review the job summary.")
             with open(env["GITHUB_OUTPUT"], "a") as output:
                 print(f"digest={digest}", file=output)

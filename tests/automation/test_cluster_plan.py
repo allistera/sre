@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cluster_plan import CLUSTER, check_request, check_target, fingerprint, review, run, unlock_options
+from cluster_plan import (CLUSTER, NODE_POOL, check_request, check_target, fingerprint,
+                          needs_worker_upgrade, review, run, unlock_options)
 
 
 def plan(actions, before=None, after=None, address=CLUSTER):
@@ -15,7 +16,25 @@ def plan(actions, before=None, after=None, address=CLUSTER):
     }]}
 
 
+def version_plan(current, upgrade=False):
+    target = "1.37.3-gke.1094000"
+    changes = plan(["update"], {}, {"min_master_version": target})
+    pool = {"version": current, "node_config": [{"machine_type": "e2-medium"}]}
+    resized = {"version": target if upgrade else current, "node_config": [{"machine_type": "e2-standard-2"}]}
+    changes["resource_changes"].extend(plan(["update"], pool, resized, NODE_POOL)["resource_changes"])
+    return changes
+
+
 class PlanRulesTest(unittest.TestCase):
+    def test_only_upgrade_older_workers(self):
+        self.assertFalse(needs_worker_upgrade(plan(["create"])))
+        self.assertTrue(needs_worker_upgrade(version_plan("1.36.6-gke.1146000")))
+        self.assertTrue(needs_worker_upgrade(version_plan("1.37.3-gke.900000")))
+        for current in ("1.37.3-gke.1094000", "1.37.3-gke.1200000", "1.37.10-gke.1000000", "1.38.0-gke.1"):
+            self.assertFalse(needs_worker_upgrade(version_plan(current)))
+        with self.assertRaisesRegex(SystemExit, "exact GKE version"):
+            needs_worker_upgrade(version_plan("unknown"))
+
     def test_apply_rejects_deletion_replacement_and_forget(self):
         for actions in (["delete"], ["create", "delete"], ["delete", "create"], ["forget"]):
             with self.subTest(actions=actions), self.assertRaises(SystemExit):
@@ -139,6 +158,24 @@ class PlanExecutionTest(unittest.TestCase):
         run("apply")
         self.assertEqual(self.commands().count("apply"), 1)
 
+    def test_review_and_apply_the_combined_plan(self):
+        first = version_plan("1.36.6-gke.1146000")
+        combined = version_plan("1.36.6-gke.1146000", upgrade=True)
+        self.show.side_effect = [json.dumps(first), json.dumps(combined)] * 2
+        run("plan")
+        os.environ["APPROVED_DIGEST"] = fingerprint(combined, "apply", "state")
+        run("apply")
+        self.assertEqual(self.commands(), ["init", "plan", "plan", "init", "plan", "plan", "apply"])
+        for index in (2, 5):
+            self.assertIn("-var=upgrade_workers=true", self.runner.call_args_list[index].args[0])
+
+    def test_auto_upgrade_race_stops_before_apply(self):
+        self.show.side_effect = [json.dumps(version_plan("1.36.6-gke.1146000")),
+                                 json.dumps(version_plan("1.37.4-gke.1117000", upgrade=True))]
+        with self.assertRaisesRegex(SystemExit, "Worker version changed"):
+            run("apply")
+        self.assertNotIn("apply", self.commands())
+
     def test_unlock_preserves_worker_size_and_dataplane_for_review_and_apply(self):
         os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")
         pool = {
@@ -160,16 +197,21 @@ class PlanExecutionTest(unittest.TestCase):
             if args[1] == "plan":
                 self.assertIn("-var=machine_type=e2-standard-2", args)
                 self.assertIn("-var=enable_secret_manager=false", args)
+                self.assertIn("-var=kubernetes_version=", args)
+                self.assertNotIn("-var=upgrade_workers=true", args)
                 self.assertIn("-var=preserve_dataplane_on_unlock=true", args)
                 self.assertFalse(any(arg.startswith("-target") for arg in args))
 
     def test_unlock_after_managed_services_rollout(self):
         self.show.return_value = json.dumps({"values": {"root_module": {"resources": [
-            {"address": CLUSTER, "values": {"secret_manager_config": [{"enabled": True}]}},
+            {"address": CLUSTER, "values": {"secret_manager_config": [{"enabled": True}],
+                                           "min_master_version": "1.37.3-gke.1094000"}},
             {"address": "google_container_node_pool.primary",
              "values": {"node_config": [{"machine_type": "e2-standard-2"}]}},
         ]}}})
-        self.assertIn("-var=enable_secret_manager=true", unlock_options())
+        options = unlock_options()
+        self.assertIn("-var=enable_secret_manager=true", options)
+        self.assertIn("-var=kubernetes_version=1.37.3-gke.1094000", options)
 
     def test_unlock_stops_without_a_recorded_machine_type(self):
         os.environ.update(OPERATION="unlock", CONFIRMATION="unlock test/sre")
