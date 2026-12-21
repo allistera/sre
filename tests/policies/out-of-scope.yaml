@@ -16,3 +16,13 @@ spec:
       containers:
         - name: ignored
           image: app:latest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ignored-service
+  namespace: other
+spec:
+  type: NodePort
+  ports:
+    - port: 80

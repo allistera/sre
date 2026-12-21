@@ -17,7 +17,14 @@ policies:
   - ../../policies/resources/require-resource-limits.yaml
   - ../../policies/supply-chain/disallow-latest.yaml
   - ../../policies/supply-chain/require-image-digest.yaml
+  - ../../policies/governance/require-workload-labels.yaml
+  - ../../policies/networking/require-network-policy.yaml
+  - ../../policies/networking/restrict-service-exposure.yaml
+  - ../../policies/security/disallow-privilege-escalation.yaml
+  - ../../policies/security/require-non-root.yaml
 resources:
+  - compliant/service.yaml
+  - non-compliant/service.yaml
   - compliant/deployment.yaml
   - non-compliant/deployment.yaml
   - non-compliant/pods.yaml
@@ -233,3 +240,78 @@ results:
     kind: Pod
     resources: [tagged, limits-only]
     result: fail
+  - policy: require-workload-labels
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-workload-labels
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [unready]
+    result: fail
+  - policy: require-workload-labels
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-network-policy
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-network-policy
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [unready]
+    result: fail
+  - policy: require-network-policy
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: restrict-service-exposure
+    isValidatingPolicy: true
+    kind: Service
+    resources: [internal]
+    result: pass
+  - policy: restrict-service-exposure
+    isValidatingPolicy: true
+    kind: Service
+    resources: [external, node]
+    result: fail
+  - policy: restrict-service-exposure
+    isValidatingPolicy: true
+    kind: Service
+    resources: [ignored-service]
+    result: skip
+  - policy: disallow-privilege-escalation
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: disallow-privilege-escalation
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [unready]
+    result: fail
+  - policy: disallow-privilege-escalation
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ready]
+    result: pass
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [unready]
+    result: fail
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Deployment
+    resources: [ignored]
+    result: skip

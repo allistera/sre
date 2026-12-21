@@ -1,0 +1,41 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-network-policy
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets]
+  variables:
+    - name: labels
+      expression: >-
+        object.spec.template.metadata.?labels.orValue({})
+    - name: selectors
+      expression: >-
+        dyn(resource.List('networking.k8s.io/v1', 'networkpolicies',
+          object.metadata.namespace).items)
+          .filter(p, has(p.spec.podSelector))
+          .map(p, p.spec.podSelector)
+  validations:
+    - expression: >-
+        variables.selectors.exists(s,
+          s.?matchLabels.orValue({}).all(k,
+            k in variables.labels && variables.labels[k] == s.matchLabels[k])
+          && s.?matchExpressions.orValue([]).all(e,
+            (e.operator == 'Exists' && e.key in variables.labels) ||
+            (e.operator == 'DoesNotExist' && !(e.key in variables.labels)) ||
+            (e.operator == 'In' && e.key in variables.labels &&
+              variables.labels[e.key] in e.values) ||
+            (e.operator == 'NotIn' && (!(e.key in variables.labels) ||
+              !(variables.labels[e.key] in e.values)))))
+      message: >-
+        Create a NetworkPolicy that selects the workload's Pods.

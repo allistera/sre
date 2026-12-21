@@ -4,6 +4,10 @@ kind: Deployment
 metadata:
   name: ready
   namespace: default
+  labels:
+    app.kubernetes.io/name: api
+    owner: platform
+    environment: test
 spec:
   replicas: 2
   selector:
@@ -22,8 +26,12 @@ spec:
           labelSelector:
             matchLabels:
               app: api
+      securityContext:
+        runAsNonRoot: true
       containers:
         - name: api
+          securityContext:
+            allowPrivilegeEscalation: false
           image: >-
             example.org/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           resources:
