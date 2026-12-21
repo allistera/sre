@@ -22,6 +22,9 @@ jobs:
       TF_VAR_region: ${{ vars.GKE_REGION }}
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER_NAME }}
       TF_VAR_node_service_account: ${{ vars.GKE_NODE_SERVICE_ACCOUNT }}
+      MONTHLY_BUDGET_GBP: ${{ vars.MONTHLY_BUDGET_GBP }}
+      WORKER_GBP_HOUR: ${{ vars.WORKER_GBP_HOUR }}
+      PLATFORM_GBP_HOUR: ${{ vars.PLATFORM_GBP_HOUR }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       OPERATION: drift
       CONFIRMATION: ""
@@ -42,6 +45,14 @@ jobs:
           project_id: ${{ vars.GCP_PROJECT_ID }}
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
+      # google-github-actions/setup-gcloud v3.0.1
+      - uses: >-
+          google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
       - name: Review changes without applying
         working-directory: infrastructure/gke
         run: python3 ../../scripts/cluster_plan.py plan
+      - name: Check uptime and possible orphaned networking
+        if: success() || failure()
+        env:
+          REMIND_AFTER_HOURS: ${{ vars.REMIND_AFTER_HOURS }}
+        run: python3 scripts/costs.py

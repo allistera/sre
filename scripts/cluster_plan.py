@@ -8,6 +8,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from costs import estimate
+
 CLUSTER = "google_container_cluster.this"
 NODE_POOL = "google_container_node_pool.primary"
 # Match the resource identities in infrastructure/gke/{main,network}.tf.
@@ -163,6 +165,11 @@ def run(stage):
         if mode == "unlock" or mode in DESTROY_MODES:
             check_target(plan, project, cluster, env["TF_VAR_region"])
         summary = review(plan, mode)
+        if stage == "plan" and mode in ("plan", "apply", "drift"):
+            cost, over = estimate(plan, env)
+            summary += "\n\n" + cost
+            if over:
+                print("::warning::" + cost)
         digest = fingerprint(plan, mode, bucket)
         with open(env["GITHUB_STEP_SUMMARY"], "a") as output:
             print(summary, file=output)
