@@ -56,7 +56,12 @@ Automatic sync, self-healing and pruning are disabled.
 
 ## Runtime details
 
-Kyverno uses three admission replicas. Webhook Pods use port `10250` for
+Kyverno uses three admission replicas. Each requests `40m` CPU so the
+replicas can share the three `e2-medium` workers with the Dataplane V2
+agents. This request does not cap CPU usage. Check scheduling and webhook
+latency before increasing load.
+
+Webhook Pods use port `10250` for
 [GKE control plane access][firewall]. CI verifies that all six admission
 and cleanup controller probes target the named HTTPS port.
 
