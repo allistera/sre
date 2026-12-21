@@ -112,6 +112,16 @@ spec:
         - record: sre:error_budget_remaining:ratio
           expr: >-
             1 - sre:burn_rate:30d
+        - alert: SampleSyntheticStale
+          expr: >-
+            time() - (max(kube_cronjob_status_last_successful_time{
+            namespace="default",cronjob="sample-synthetic"}) or vector(0))
+            > 180
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: No recent successful sample Service probe.
         - alert: SampleFastBurn
           expr: >-
             sre:burn_rate:1h > 14.4 and sre:burn_rate:5m > 14.4

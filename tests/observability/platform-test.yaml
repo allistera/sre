@@ -6,6 +6,35 @@ rule_files:
   - workload-readiness.yaml
 evaluation_interval: 1m
 tests:
+  - name: The Service probe stops succeeding and recovers
+    interval: 1m
+    input_series:
+      - series: >-
+          kube_cronjob_status_last_successful_time{namespace="default",cronjob="sample-synthetic"}
+        values: '0+0x6 420'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SampleSyntheticStale
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: SampleSyntheticStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: No recent successful sample Service probe.
+      - eval_time: 7m
+        alertname: SampleSyntheticStale
+        exp_alerts: []
+  - name: A missing probe also alerts
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SampleSyntheticStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: No recent successful sample Service probe.
   - name: A failed target recovers and burn alerts resolve
     interval: 1m
     input_series:

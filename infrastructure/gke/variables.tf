@@ -34,7 +34,7 @@ variable "cluster_name" {
 variable "machine_type" {
   description = "Compute Engine machine type for the primary node pool."
   type        = string
-  default     = "e2-medium"
+  default     = "e2-standard-2"
   nullable    = false
 
   validation {
@@ -62,8 +62,15 @@ variable "deletion_protection" {
   nullable    = false
 }
 
+variable "enable_secret_manager" {
+  description = "Enable the managed CSI driver. Unlock preserves the existing setting."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "preserve_dataplane_on_unlock" {
-  description = "Keep the current GKE dataplane during a deletion-protection-only unlock."
+  description = "Keep the current GKE dataplane and OpenTelemetry configuration during a deletion-protection-only unlock."
   type        = bool
   default     = false
   nullable    = false

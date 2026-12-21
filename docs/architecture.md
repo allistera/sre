@@ -42,24 +42,23 @@ resource kinds and destinations.
 
 The [sync script](../scripts/sync_apps.py) installs the projects and root
 using a temporary kubeconfig. The CLI uses `--core` and the server stays
-internal. After the root syncs, two sequences run in order.
+internal. The [deployment phases](deployment.md#installation-order)
+run sequentially. After the root sync, the workflow waits for Kyverno
+before applying audit policies. It selectively syncs only the sample
+NetworkPolicies before connectivity. The sample remains a single Argo CD
+application throughout.
 
-1. Wait for Kyverno CRDs and the admission controller, then dry-run and
-   sync policies.
-2. Create the Grafana admin Secret if missing. Sync monitoring and wait
-   for its CRDs, Prometheus Operator, kube-state-metrics, Grafana and
-   Prometheus before the observability dry run and sync.
-3. Once both sequences succeed, dry-run and sync the sample service,
-   then run [deployment checks](runbooks/operations.md).
-
-A failed command in either sequence prevents its remaining steps. The
-other sequence can still complete. The job reports any failed sequence.
+Monitoring creates the Grafana admin Secret only when missing and waits
+for the operator, exporter, Grafana and Prometheus. Platform alerts load
+first. The sample SLOs join them after the sample is healthy. Server-side
+dry runs precede manifest syncs. The final checks require all five
+children and the root to be healthy and synced.
 Automatic sync, self-healing and pruning are disabled.
 
 ## Runtime details
 
 Kyverno uses three admission replicas. Each requests `40m` CPU so the
-replicas can share the three `e2-medium` workers with the Dataplane V2
+replicas can share the three `e2-standard-2` workers with the Dataplane V2
 agents. This request does not cap CPU usage. Check scheduling and webhook
 latency before increasing load.
 

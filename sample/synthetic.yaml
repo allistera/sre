@@ -1,0 +1,56 @@
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sample-synthetic
+  namespace: default
+spec:
+  schedule: "* * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 30
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 50
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: sample-synthetic
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: probe
+              image: >-
+                docker.io/library/python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+              command:
+                - python
+                - -B
+                - -c
+                - |
+                  from http.client import HTTPConnection
+                  client = HTTPConnection("sample", 8080, timeout=5)
+                  client.request("GET", "/synthetic")
+                  response = client.getresponse()
+                  expected = b"sample ready\n"
+                  if response.status != 200 or response.read(64) != expected:
+                      raise SystemExit("Unexpected sample response")
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 24Mi
+                limits:
+                  cpu: 100m
+                  memory: 48Mi

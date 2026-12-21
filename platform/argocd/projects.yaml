@@ -134,6 +134,10 @@ spec:
       kind: Service
     - group: apps
       kind: Deployment
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: batch
+      kind: CronJob
     - group: policy
       kind: PodDisruptionBudget
     - group: networking.k8s.io

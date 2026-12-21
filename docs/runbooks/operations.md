@@ -28,10 +28,25 @@ If probes time out, compare Pod restarts and node pressure with
 that disconnected during a response. Only failed writes on `/` and
 `/synthetic` count toward `sample_errors_total`. The server handles
 connections concurrently with a five-second socket timeout. Probes have
-three seconds to respond and the startup probe allows twelve attempts.
+three seconds to respond. The startup probe waits five seconds for Python
+to bind its socket, then allows twelve attempts.
 
-Change the ConfigMap name and matching volume reference when changing
-the embedded server so that Kubernetes rolls out the new code.
+When editing the embedded server, update `checksum/server` in the Pod
+template with `shasum -a 256 sample/server.yaml`. This rolls the Pods
+without leaving another obsolete ConfigMap for Argo CD to prune.
+
+The HPA targets 70% of requested CPU across two to four replicas. Argo CD
+seeds two replicas on creation and respects the HPA count on updates.
+The disruption budget keeps one Pod available during voluntary evictions.
+
+Every minute a separate `sample-synthetic` CronJob calls
+`http://sample:8080/synthetic` from `default`. It checks DNS, Service
+routing, HTTP status and the response body. The deployment report requires
+a new success since verification started. `SampleSyntheticStale` warns
+when the last success is over three minutes old or missing and this
+condition persists for two minutes. Inspect the CronJob, Jobs, network
+policies and kube-state-metrics before treating a missing metric as a
+service outage.
 
 ## Review readiness
 
@@ -168,8 +183,9 @@ Recreate the Secret after cluster teardown.
 ## Control spend
 
 The plan defaults to a **£100 monthly budget**. The example model uses
-730 hours, £0.03 per worker hour and £0.06 per hour for shared costs.
-These are illustrative inputs. Three workers produce £109.50 per month.
+730 hours, £0.06 per `e2-standard-2` worker hour and £0.06 per hour for
+shared costs. These illustrative inputs total £175.20 per month for three
+workers. The earlier `e2-medium` example uses £0.03 per worker hour.
 Use these optional repository variables to supply your own assumptions.
 
 | Variable | Meaning |

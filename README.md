@@ -15,19 +15,12 @@ admission.
 
 ```mermaid
 flowchart TD
-    A[Google Cloud bootstrap] --> B[Approved Terraform apply]
-    B --> C[GKE Standard]
-    C --> D[Argo CD root application]
-    D --> K[Kyverno]
-    D --> M[Prometheus Operator]
-    K --> P[Admission policies]
-    M --> R[Readiness alerts]
-    D --> G[Grafana dashboards]
-    G --> P1[Prometheus]
-    M --> P1
-    D --> S[Sample service]
-    S --> R
-    R --> E[Alertmanager]
+    A[1. Foundation - regional GKE] --> B[2. Automation - Argo CD]
+    B --> C[3. Security - network policies, admission and Secret Manager]
+    C --> D[4. Connectivity - Gateway API, ExternalDNS and Certificate Manager]
+    D --> E[5. Observability - Prometheus, Grafana, OpenTelemetry and alerts]
+    E --> F[6. Reliability - HPA, PDB, probes and SLOs]
+    F -.-> G[7. Optional advanced capabilities]
 ```
 
 ## Getting started

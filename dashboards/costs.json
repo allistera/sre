@@ -76,7 +76,7 @@
       "id": 2,
       "type": "timeseries",
       "title": "Illustrative worker spend · 30d",
-      "description": "Example at £0.03 per worker hour. Excludes platform and usage fees.",
+      "description": "Example at £0.06 per worker hour. Excludes platform and usage fees.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -90,7 +90,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sre:worker_hours:30d * 0.03",
+          "expr": "sre:worker_hours:30d * 0.06",
           "legendFormat": "Workers only",
           "datasource": {
             "type": "prometheus",

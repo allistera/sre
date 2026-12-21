@@ -13,6 +13,10 @@ class CostTests(unittest.TestCase):
         self.assertTrue(warning)
         self.assertIn("Illustrative", text)
         self.assertIn("£109.50", text)
+        pool["node_config"][0]["machine_type"] = "e2-standard-2"
+        self.assertIn("£175.20", estimate(plan, {})[0])
+        self.assertTrue(estimate(plan, {})[1])
+        pool["node_config"][0]["machine_type"] = "e2-medium"
         pool["node_locations"] = ["a", "b"]
         self.assertFalse(estimate(plan, {})[1])
         self.assertTrue(estimate(plan, {"MONTHLY_BUDGET_GBP": "50"})[1])

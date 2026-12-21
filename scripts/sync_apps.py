@@ -8,9 +8,13 @@ import subprocess
 from pathlib import Path
 
 
-def sync(name):
-    subprocess.run(["argocd", "app", "sync", name, "--core", "--timeout", "600"],
-                   check=True)
+def sync(name, resource=None):
+    command = ["argocd", "app", "sync", name, "--core", "--timeout", "600"]
+    if resource:
+        # A selective sync waits for its operation. The full app is still pending.
+        subprocess.run([*command, "--resource", resource], check=True)
+        return
+    subprocess.run(command, check=True)
     subprocess.run(["argocd", "app", "wait", name, "--core", "--sync",
                     "--health", "--operation", "--timeout", "600"], check=True)
 
@@ -85,40 +89,64 @@ def start_monitoring():
                    check=True)
 
 
-def sync_manifests(name, files):
+def sample_preflight(files, deployment):
+    # Match RespectIgnoreDifferences on updates. The HPA may own replicas.
+    count = subprocess.run(
+        ["kubectl", "-n", "default", "get", "deployment/sample", "--ignore-not-found",
+         "-o", "jsonpath={.spec.replicas}"], capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if not count:
+        return files, None
+    patch = json.dumps({"spec": {"replicas": int(count)}})
+    manifest = subprocess.run(["kubectl", "patch", "--local", "-f", str(deployment),
+                               "--type=merge", "-p", patch, "-o", "json"],
+                              capture_output=True, text=True, check=True).stdout
+    return ["-" if path == str(deployment) else path for path in files], manifest
+
+
+def sync_manifests(name, files, resource=None, deployment=None):
     if not files:
         print(f"No populated manifests. Skipping {name} sync.")
         return
 
+    manifest = None
+    if deployment:
+        files, manifest = sample_preflight(files, deployment)
     subprocess.run(["kubectl", "apply", "--server-side", "--dry-run=server",
                     "--namespace=default", "--field-manager=argocd-controller", *files],
-                   check=True)
-    sync(name)
+                   input=manifest, text=True, check=True)
+    sync(name, resource)
 
 
-def deploy(revision, policies=Path("policies"), observability=Path("observability")):
-    # Reject unsafe inputs before making any changes.
-    branches = [
-        ("policies", start_kyverno, manifest_files(policies)),
-        ("observability", start_monitoring, manifest_files(observability)),
-    ]
-    bootstrap(revision)
-    failed = []
-    for name, start, files in branches:
-        try:
-            start()
-            sync_manifests(name, files)
-        except subprocess.CalledProcessError as error:
-            # A controller outage must not block the unrelated application.
-            print(f"{name} failed at {error.cmd[0]} (exit {error.returncode})")
-            failed.append(name)
-    if failed:
-        raise SystemExit("Failed application rollout: " + ", ".join(failed))
+def deploy(phase, revision, policies=Path("policies"), observability=Path("observability"),
+           sample=Path("sample")):
+    # Validate the complete checkout before changing the root or any child.
+    policy_files = manifest_files(policies)
+    alert_files = manifest_files(observability)
+    sample_files = manifest_files(sample)
+    if phase == "automation":
+        bootstrap(revision)
+    elif phase == "security":
+        start_kyverno()
+        sync_manifests("policies", policy_files)
+        sync_manifests("sample", ["-f", str(sample / "network-policies.yaml")],
+                       "networking.k8s.io:NetworkPolicy:*")
+        subprocess.run(["kubectl", "-n", "default", "get", "networkpolicy/sample-default-deny",
+                        "networkpolicy/sample-monitoring", "networkpolicy/sample-synthetic", "-o", "name"], check=True)
+    elif phase == "observability":
+        start_monitoring()
+        # Avoid charging a fresh deployment's startup against the sample SLOs.
+        sync_manifests("observability", alert_files, "!monitoring.coreos.com:PrometheusRule:sample-slos")
+    elif phase == "reliability":
+        sync_manifests("sample", sample_files, deployment=sample / "deployment.yaml")
+        sync_manifests("observability", alert_files)
+    else:
+        raise SystemExit("Unknown deployment phase")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=("automation", "security", "observability", "reliability"))
     parser.add_argument("revision")
-    sample = manifest_files(Path("sample"))
-    deploy(parser.parse_args().revision)
-    sync_manifests("sample", sample)
+    args = parser.parse_args()
+    deploy(args.phase, args.revision)

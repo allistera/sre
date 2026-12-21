@@ -18,7 +18,7 @@ import yaml
 sys.path.insert(0, str(Path("scripts").resolve()))
 
 from scorecard import WEIGHTS, read_results, report
-from smoke import apps_ready, audit_probe, nodes_ready, reports_ok
+from smoke import apps_ready, audit_probe, nodes_ready, reports_ok, scaling_ready
 
 
 class SampleServerTest(unittest.TestCase):
@@ -62,6 +62,50 @@ class SampleServerTest(unittest.TestCase):
 
 
 class ReadinessTest(unittest.TestCase):
+    def test_apply_phase_order(self):
+        workflow = yaml.safe_load(Path(".github/workflows/kubernetes-deployment.yml").read_text())
+        job = workflow["jobs"]["deploy-apps"]
+        self.assertEqual(job["needs"], "apply-cluster")
+        self.assertEqual(job["environment"], "kubernetes-deployer")
+        steps = [step for step in job["steps"] if " — " in step.get("name", "")]
+        self.assertEqual([step["name"].split()[0] for step in steps], list("1223456"))
+        for step, required in zip(steps, [
+                "daemonset/anetd", "helm upgrade --install argocd", "sync_apps.py automation",
+                "sync_apps.py security", "helm upgrade --install external-dns",
+                "sync_apps.py observability", "sync_apps.py reliability"]):
+            self.assertIn(required, step["run"])
+            self.assertNotIn("continue-on-error", step)
+            self.assertNotIn("if", step)
+        self.assertIn("secrets-store-gke.csi.k8s.io", steps[3]["run"])
+        self.assertIn("service/opentelemetry-collector", steps[5]["run"])
+
+    def test_active_scaling_and_disruption_headroom(self):
+        active = {"status": {"conditions": [{"type": "ScalingActive", "status": "True"}]}}
+        budget = {"status": {"currentHealthy": 2, "disruptionsAllowed": 1}}
+        self.assertTrue(scaling_ready(active, budget))
+        self.assertFalse(scaling_ready({}, budget))
+        budget["status"]["disruptionsAllowed"] = 0
+        self.assertFalse(scaling_ready(active, budget))
+
+    @patch("http.client.HTTPConnection")
+    def test_service_probe_checks_status_and_body(self, connection):
+        cron = yaml.safe_load(Path("sample/synthetic.yaml").read_text())
+        pod = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        code = pod["containers"][0]["command"][-1]
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b"sample ready\n"
+        exec(code, {})
+        connection.assert_called_once_with("sample", 8080, timeout=5)
+        connection.return_value.request.assert_called_once_with("GET", "/synthetic")
+        response.status = 500
+        with self.assertRaises(SystemExit):
+            exec(code, {})
+        response.status = 200
+        response.read.return_value = b"wrong response"
+        with self.assertRaises(SystemExit):
+            exec(code, {})
+
     def test_same_name_in_two_kinds(self):
         check = ("Deployment", "api", "require-minimum-replicas")
         excluded = {"RESOURCE": "v1/Service/default/api", "POLICY": check[2],

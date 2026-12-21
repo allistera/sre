@@ -4,6 +4,7 @@
 """Lint and render the bootstrap charts, then check their Kubernetes schemas."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -205,8 +206,22 @@ def validate(work):
     manifests["dashboards"] = work / "dashboards.yaml"
     render(dashboard_source["path"], "monitoring", manifests["dashboards"])
     check_monitoring(work, manifests["monitoring"], manifests["dashboards"])
-    server = yaml.safe_load(Path("sample/server.yaml").read_text())["data"]["server.py"]
-    compile(server, "server.py", "exec")
+    server = Path("sample/server.yaml").read_bytes()
+    compile(yaml.safe_load(server)["data"]["server.py"], "server.py", "exec")
+    deployment = yaml.safe_load(Path("sample/deployment.yaml").read_text())
+    template = deployment["spec"]["template"]
+    if template["metadata"]["annotations"]["checksum/server"] != hashlib.sha256(server).hexdigest():
+        raise SystemExit("Refresh checksum/server with the SHA256 of sample/server.yaml")
+    cron = yaml.safe_load(Path("sample/synthetic.yaml").read_text())
+    probe = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+    compile(probe["command"][-1], "synthetic.py", "exec")
+    if probe["image"] != template["spec"]["containers"][0]["image"]:
+        raise SystemExit("The synthetic probe must use the reviewed sample Python image")
+    if (apps["sample"].get("ignoreDifferences") != [{
+            "group": "apps", "kind": "Deployment", "namespace": "default",
+            "name": "sample", "jsonPointers": ["/spec/replicas"]}]
+            or "RespectIgnoreDifferences=true" not in apps["sample"]["syncPolicy"]["syncOptions"]):
+        raise SystemExit("Leave only the sample replica count under HPA control")
 
     # The default registry omits CRDs and custom resources.
     url = (f"https://raw.githubusercontent.com/kubernetes/kubernetes/v{KUBERNETES}"
