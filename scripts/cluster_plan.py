@@ -157,7 +157,8 @@ def run(stage):
             args.append("-destroy")
         elif mode == "unlock":
             # Keep the full plan so review still rejects any unrelated changes.
-            args.append(f"-var=machine_type={current_machine_type()}")
+            args.extend([f"-var=machine_type={current_machine_type()}",
+                         "-var=preserve_dataplane_on_unlock=true"])
         result = subprocess.run(args, stdout=subprocess.DEVNULL)
         if result.returncode not in (0, 2):
             raise SystemExit("Terraform failed to generate a plan.")
