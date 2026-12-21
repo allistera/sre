@@ -6,6 +6,8 @@ metadata:
   namespace: default
   labels:
     app.kubernetes.io/name: api
+    app.kubernetes.io/version: "1"
+    cost-centre: sre
     owner: platform
     environment: test
 spec:
@@ -27,13 +29,16 @@ spec:
             matchLabels:
               app: api
       securityContext:
+        seccompProfile:
+          type: RuntimeDefault
         runAsNonRoot: true
       containers:
         - name: api
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
           image: >-
-            example.org/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            ghcr.io/allistera/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           resources:
             requests:
               cpu: 100m
@@ -41,6 +46,9 @@ spec:
             limits:
               cpu: 500m
               memory: 128Mi
+          startupProbe:
+            tcpSocket:
+              port: 8080
           livenessProbe:
             httpGet:
               path: /live

@@ -1,0 +1,24 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-host-namespaces
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        !object.spec.?hostPID.orValue(false) &&
+        !object.spec.?hostIPC.orValue(false) &&
+        !object.spec.?hostNetwork.orValue(false)
+      message: >-
+        Disable host PID, IPC and networking.

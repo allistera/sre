@@ -40,4 +40,4 @@ spec:
         podSelector:
           matchLabels:
             tier: web
-        policyTypes: [Ingress]
+        policyTypes: [Ingress, Egress]

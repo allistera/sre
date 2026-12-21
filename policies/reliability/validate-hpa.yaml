@@ -1,0 +1,24 @@
+---
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: validate-hpa
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: default
+    resourceRules:
+      - apiGroups: [autoscaling]
+        apiVersions: [v2]
+        operations: [CREATE, UPDATE]
+        resources: [horizontalpodautoscalers]
+  validations:
+    - expression: >-
+        object.spec.?minReplicas.orValue(1) >= 2 &&
+        object.spec.maxReplicas > object.spec.minReplicas &&
+        size(object.spec.?metrics.orValue([])) > 0
+      message: >-
+        Set at least two replicas, scaling headroom and explicit metrics.
