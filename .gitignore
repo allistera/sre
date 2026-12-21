@@ -1,3 +1,6 @@
+.DS_Store
+__pycache__/
+*.py[cod]
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -6,3 +9,4 @@
 *.tfplan
 crash*.log
 backend.tf
+/.build/

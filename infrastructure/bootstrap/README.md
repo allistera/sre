@@ -4,7 +4,7 @@ Run this Terraform root from a trusted checkout as the project operator.
 It owns API enablement, IAM, the worker identity, GitHub federation and the
 private, versioned cluster state bucket. The deployment jobs never run this
 root. Use a dedicated billing-enabled project and review the
-[cluster costs](../kubernetes-cluster/README.md#requirements-and-costs).
+[cluster costs](../gke/README.md#requirements-and-costs).
 
 ## Trust and permissions
 
@@ -15,12 +15,14 @@ Schedules can use only `terraform-plan`. Each identity trusts only its matching
 environment in the dedicated pool. Keep this pool exclusive to this provider.
 See [Google's deployment pipeline guide](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines).
 
-| Account | Access |
-| --- | --- |
-| `terraform-plan` | Network and cluster viewer, state object viewer and write access to the default workspace lock only |
-| `terraform-apply` | Network and cluster administration, state object administration and permission to attach the dedicated worker account |
-| `kubernetes-deployer` | Kubernetes Engine Admin for bootstrap, cluster RBAC, CRDs, dry runs and Argo CD port forwarding |
-| `<cluster>-node` | GKE default node service account role, with no GitHub binding |
+- `terraform-plan` can read cluster, network and state data. It can write
+  only the default workspace lock.
+- `terraform-apply` administers networks, clusters and state objects and
+  can attach the dedicated worker account.
+- `kubernetes-deployer` uses Kubernetes Engine Admin for bootstrap, RBAC,
+  CRDs, dry runs and Argo CD port forwarding.
+- `<cluster>-node` has the GKE default node service account role and no
+  GitHub binding.
 
 The deployer role is powerful across the project, including cluster management.
 Use a dedicated project. Neither the cluster root nor the workflow accounts
@@ -47,12 +49,13 @@ in a private, backed-up operator workspace outside CI. It defaults to a local
 file in this directory. Protect backups separately from cluster state.
 
 For an existing deployment, follow the migration notes below first.
-From this directory set the project ID, then run:
+Run these commands from this directory.
 
 ```bash
 export PROJECT_ID="your-project-id"
 gcloud auth application-default login
-gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com --project="$PROJECT_ID"
+gcloud services enable serviceusage.googleapis.com \
+  cloudresourcemanager.googleapis.com --project="$PROJECT_ID"
 cp -n terraform.tfvars.example terraform.tfvars
 ```
 
@@ -71,7 +74,7 @@ access to initialise the default workspace at `gke/<project-id>/<cluster-name>`.
 It publishes only the nine non-secret [repository variables](outputs.tf) and
 checks each one. Re-run the helper after IAM propagation if necessary. No
 service account keys or static cloud tokens are required in GitHub.
-Start with a manual [plan](../README.md#deploy-from-github-actions).
+Start with a manual [plan](../../docs/deployment.md#deploy-from-github-actions).
 
 ## Existing state
 
@@ -82,14 +85,17 @@ before applying. Migrate state explicitly if the backend location changes.
 Changing a repository variable alone can point Terraform at empty state.
 
 For clusters whose worker account and project grant are still managed in
-`kubernetes-cluster`, use the same cluster name and project ID in both roots.
-With bootstrap initialised, import the existing identities into this root:
+`infrastructure/gke`, use the same cluster name and project ID in both roots.
+With bootstrap initialised, import the existing identities into this root.
 
 ```bash
 export CLUSTER_NAME="sre-cluster"
 export NODE_EMAIL="${CLUSTER_NAME}-node@${PROJECT_ID}.iam.gserviceaccount.com"
-terraform import google_service_account.nodes "projects/$PROJECT_ID/serviceAccounts/$NODE_EMAIL"
-terraform import google_project_iam_member.nodes "$PROJECT_ID roles/container.defaultNodeServiceAccount serviceAccount:$NODE_EMAIL"
+terraform import google_service_account.nodes \
+  "projects/$PROJECT_ID/serviceAccounts/$NODE_EMAIL"
+ROLE=roles/container.defaultNodeServiceAccount
+terraform import google_project_iam_member.nodes \
+  "$PROJECT_ID $ROLE serviceAccount:$NODE_EMAIL"
 ```
 
 Verify both imports and review the bootstrap plan. In the cluster root,

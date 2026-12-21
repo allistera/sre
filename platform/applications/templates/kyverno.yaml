@@ -12,7 +12,7 @@ spec:
       targetRevision: 3.10.0
       helm:
         valueFiles:
-          - $values/kubernetes-deployments/kyverno/values.yaml
+          - $values/platform/kyverno/values.yaml
     - repoURL: https://github.com/allistera/sre.git
       targetRevision: '{{ required "Set revision" .Values.revision }}'
       ref: values

@@ -94,5 +94,18 @@ spec:
       kind: NamespacedValidatingPolicy
     - group: kyverno.io
       kind: Policy
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: observability
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/allistera/sre.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: default
+  namespaceResourceWhitelist:
     - group: monitoring.coreos.com
       kind: PrometheusRule

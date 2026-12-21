@@ -6,17 +6,17 @@ metadata:
 clusterResources:
   - cluster-resources.yaml
 policies:
-  - ../../kubernetes-policies/reliability/require-liveness-probe.yaml
-  - ../../kubernetes-policies/reliability/require-minimum-replicas.yaml
-  - ../../kubernetes-policies/reliability/require-pdb.yaml
-  - ../../kubernetes-policies/reliability/require-readiness-probe.yaml
-  - ../../kubernetes-policies/reliability/require-topology-spread.yaml
-  - ../../kubernetes-policies/reliability/validate-probe-timeouts.yaml
-  - ../../kubernetes-policies/resources/require-cpu-requests.yaml
-  - ../../kubernetes-policies/resources/require-memory-requests.yaml
-  - ../../kubernetes-policies/resources/require-resource-limits.yaml
-  - ../../kubernetes-policies/supply-chain/disallow-latest.yaml
-  - ../../kubernetes-policies/supply-chain/require-image-digest.yaml
+  - ../../policies/reliability/require-liveness-probe.yaml
+  - ../../policies/reliability/require-minimum-replicas.yaml
+  - ../../policies/reliability/require-pdb.yaml
+  - ../../policies/reliability/require-readiness-probe.yaml
+  - ../../policies/reliability/require-topology-spread.yaml
+  - ../../policies/reliability/validate-probe-timeouts.yaml
+  - ../../policies/resources/require-cpu-requests.yaml
+  - ../../policies/resources/require-memory-requests.yaml
+  - ../../policies/resources/require-resource-limits.yaml
+  - ../../policies/supply-chain/disallow-latest.yaml
+  - ../../policies/supply-chain/require-image-digest.yaml
 resources:
   - compliant/deployment.yaml
   - non-compliant/deployment.yaml

@@ -9,7 +9,7 @@ spec:
   source:
     repoURL: https://github.com/allistera/sre.git
     targetRevision: '__REVISION__'
-    path: kubernetes-deployments/applications
+    path: platform/applications
     helm:
       parameters:
         - name: revision

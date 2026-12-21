@@ -1,11 +1,11 @@
 # GKE Standard cluster
 
-This directory is the cluster Terraform root. For automated provisioning and policy
-deployment, see the [repository guide](../README.md).
+This directory is the cluster Terraform root. For automated provisioning
+and policy deployment, see the [repository guide](../../README.md).
 
 ## Requirements and costs
 
-Complete the [Google Cloud bootstrap](../google-cloud-bootstrap/README.md)
+Complete the [Google Cloud bootstrap](../bootstrap/README.md)
 first. It enables the APIs and owns IAM and the worker service account.
 Use Terraform 1.7 or newer and Application Default Credentials. The cluster
 provisioner manages networking and GKE and must be allowed to attach the
@@ -24,7 +24,8 @@ Each [shared-core e2-medium](https://docs.cloud.google.com/compute/docs/general-
 has 4 GB of memory.
 [GKE reserves part of each node](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/plan-node-sizes)
 for system components. Check for pending Pods, evictions and OOM kills during
-Argo CD and Kyverno startup. GitHub Actions uses the Terraform default.
+Argo CD, Kyverno and Prometheus startup.
+GitHub Actions uses the Terraform default.
 Existing local `terraform.tfvars` overrides take precedence for local runs.
 
 The module creates a dedicated VPC, a subnet with Private Google Access,
@@ -41,7 +42,7 @@ access separately if workloads pull private images.
 For an existing GitHub Actions cluster, [connect to its shared state](#teardown)
 before planning any changes. The following commands use local state by default.
 
-Run from `kubernetes-cluster/`. Use the project ID, worker email, region and
+Run from `infrastructure/gke/`. Use the project ID, worker email, region and
 cluster name from the bootstrap outputs. Use a name unique in the project
 because the VPC and node identity also use it.
 
@@ -68,21 +69,26 @@ accepts authenticated DNS access and disables direct IP access.
 Run these commands from the Terraform root with a dedicated kubeconfig.
 
 ```sh
-gcloud container clusters get-credentials "$(terraform output -raw cluster_name)" \
+gcloud container clusters get-credentials \
+  "$(terraform output -raw cluster_name)" \
   --project="$(terraform output -raw project_id)" \
   --region="$(terraform output -raw location)" \
   --dns-endpoint &&
 kubectl get --raw=/readyz &&
-kubectl wait --for=condition=Ready nodes -l cloud.google.com/gke-nodepool=primary --timeout=5m
+kubectl wait --for=condition=Ready nodes \
+  -l cloud.google.com/gke-nodepool=primary --timeout=5m
 ```
 
 Stop if the readiness check fails. After the
-[manual bootstrap](../README.md#deploy-from-github-actions), inspect the
+[manual bootstrap](../../docs/deployment.md#deploy-from-github-actions),
+inspect the
 deployed revision and controller status with the same kubeconfig.
 
 ```sh
 kubectl -n argocd get applications.argoproj.io
 kubectl -n kyverno get deployments
+kubectl -n monitoring get deployments,prometheus
+kubectl -n default get prometheusrules
 ```
 
 Deploy changes through the workflow so Argo CD retains ownership of policies.
@@ -95,9 +101,10 @@ test limits alone, since Kubernetes can copy a limit into a missing request.
 
 ## Teardown
 
-Prefer the [approved teardown workflow](../README.md#drift-and-teardown).
-For manual recovery, remove policy resources and workloads first. For a cluster created by the
-workflow, copy `backend.tf.example` to `backend.tf` in a clean checkout, then
+Prefer the [approved teardown workflow](../../docs/deployment.md#drift-and-teardown).
+For manual recovery, remove policy resources and workloads first.
+For a cluster created by the workflow, copy `backend.tf.example` to
+`backend.tf` in a clean checkout, then
 initialise the same state before making changes.
 
 ```sh

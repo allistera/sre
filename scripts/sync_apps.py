@@ -13,7 +13,7 @@ def sync(name):
                     "--health", "--operation", "--timeout", "600"], check=True)
 
 
-def policy_files(directory):
+def manifest_files(directory):
     files = []
     for path in sorted(directory.rglob("*.yaml")):
         if path.is_symlink():
@@ -27,16 +27,18 @@ def policy_files(directory):
     return files
 
 
-def deploy(revision, directory=Path("kubernetes-policies")):
+def bootstrap(revision):
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise SystemExit("Expected a full Git commit SHA")
-    files = policy_files(directory)
-    bootstrap = Path("kubernetes-deployments/argocd")
-    root = (bootstrap / "root.yaml").read_text().replace("__REVISION__", revision)
-    subprocess.run(["kubectl", "apply", "-f", str(bootstrap / "projects.yaml")],
+    directory = Path("platform/argocd")
+    root = (directory / "root.yaml").read_text().replace("__REVISION__", revision)
+    subprocess.run(["kubectl", "apply", "-f", str(directory / "projects.yaml")],
                    check=True)
     subprocess.run(["kubectl", "apply", "-f", "-"], input=root, text=True, check=True)
     sync("sre")
+
+
+def start_kyverno():
     sync("kyverno")
     subprocess.run(["kubectl", "wait", "--for=condition=Established",
                     "crd/validatingpolicies.policies.kyverno.io",
@@ -44,6 +46,9 @@ def deploy(revision, directory=Path("kubernetes-policies")):
     subprocess.run(["kubectl", "-n", "kyverno", "rollout", "status",
                     "deployment/kyverno-admission-controller", "--timeout=5m"],
                    check=True)
+
+
+def start_monitoring():
     sync("monitoring")
     subprocess.run(["kubectl", "wait", "--for=condition=Established",
                     "crd/prometheusrules.monitoring.coreos.com",
@@ -56,14 +61,37 @@ def deploy(revision, directory=Path("kubernetes-policies")):
     subprocess.run(["kubectl", "-n", "monitoring", "wait", "--for=condition=Available",
                     "prometheus.monitoring.coreos.com/monitoring", "--timeout=5m"],
                    check=True)
+
+
+def sync_manifests(name, files):
     if not files:
-        print("No populated policies. Skipping policy sync.")
+        print(f"No populated manifests. Skipping {name} sync.")
         return
 
     subprocess.run(["kubectl", "apply", "--server-side", "--dry-run=server",
                     "--namespace=default", "--field-manager=argocd-controller", *files],
                    check=True)
-    sync("policies")
+    sync(name)
+
+
+def deploy(revision, policies=Path("policies"), observability=Path("observability")):
+    # Reject unsafe inputs before making any changes.
+    branches = [
+        ("policies", start_kyverno, manifest_files(policies)),
+        ("observability", start_monitoring, manifest_files(observability)),
+    ]
+    bootstrap(revision)
+    failed = []
+    for name, start, files in branches:
+        try:
+            start()
+            sync_manifests(name, files)
+        except subprocess.CalledProcessError as error:
+            # A controller outage must not block the unrelated application.
+            print(f"{name} failed at {error.cmd[0]} (exit {error.returncode})")
+            failed.append(name)
+    if failed:
+        raise SystemExit("Failed application rollout: " + ", ".join(failed))
 
 
 if __name__ == "__main__":

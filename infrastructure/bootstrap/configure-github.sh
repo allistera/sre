@@ -24,7 +24,7 @@ bucket=$(jq -er .TF_STATE_BUCKET <<<"$settings")
 # with operator credentials so the plan identity never needs state write access.
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-cp ../kubernetes-cluster/backend.tf.example "$temp/backend.tf"
+cp ../gke/backend.tf.example "$temp/backend.tf"
 export TF_WORKSPACE=default
 terraform -chdir="$temp" init -input=false -backend-config="bucket=$bucket" \
   -backend-config="prefix=gke/$project/$cluster"

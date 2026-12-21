@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-CHECK = Path(__file__).resolve().parents[2] / "google-cloud-bootstrap/check-environment.jq"
+CHECK = Path(__file__).resolve().parents[2] / "infrastructure/bootstrap/check-environment.jq"
 
 
 class EnvironmentTest(unittest.TestCase):

@@ -10,7 +10,7 @@ from pathlib import Path
 
 CLUSTER = "google_container_cluster.this"
 NODE_POOL = "google_container_node_pool.primary"
-# Match the resource identities in kubernetes-cluster/{main,network}.tf.
+# Match the resource identities in infrastructure/gke/{main,network}.tf.
 # Terraform addresses alone cannot identify the target after a partial teardown.
 CLUSTER_RESOURCES = {
     CLUSTER: {"name": "{cluster}", "location": "{region}"},

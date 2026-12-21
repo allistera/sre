@@ -12,7 +12,7 @@ spec:
       targetRevision: 96.9.1
       helm:
         valueFiles:
-          - $values/kubernetes-deployments/monitoring/values.yaml
+          - $values/platform/prometheus/values.yaml
     - repoURL: https://github.com/allistera/sre.git
       targetRevision: '{{ required "Set revision" .Values.revision }}'
       ref: values

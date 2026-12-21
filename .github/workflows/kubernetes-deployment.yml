@@ -2,9 +2,6 @@
 name: Kubernetes plan, apply and destroy
 
 "on":
-  pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 5 * * *"
   workflow_dispatch:
@@ -28,99 +25,27 @@ concurrency:
         && 'gke-deployment' || github.run_id }}
 
 jobs:
-  lint-yaml:
-    name: Lint workflows and Kubernetes YAML
-    runs-on: ubuntu-latest
+  checks:
     permissions:
       contents: read
-    steps:
-      # actions/checkout v7.0.1
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check GitHub Actions syntax and dependencies
-        run: |
-          shopt -s nullglob
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
-            .github/workflows/*.{yml,yaml}
-      - name: Lint workflow, policy, alert and test YAML
-        run: |
-          pipx run --spec yamllint==1.38.0 yamllint --strict \
-            .github/workflows .github/dependabot.yml kubernetes-deployments \
-            kubernetes-policies tests/kubernetes-policies
-      - name: Check bootstrap and tool installer syntax
-        run: |
-          bash -n google-cloud-bootstrap/configure-github.sh
-          bash -n .github/scripts/install_tools.sh
-      - name: Test deployment controls and policy ordering without a cluster
-        run: python3 -m unittest discover -s .github/scripts
+    uses: ./.github/workflows/ci.yml
 
-  validate-apps:
-    name: Render and validate Argo CD applications
-    runs-on: ubuntu-latest
+  drift:
+    needs: checks
+    if: >-
+      github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+      vars.GCP_PROJECT_ID != ''
     permissions:
       contents: read
-    steps:
-      - *checkout
-      - name: Install Helm, kubeconform and promtool
-        run: bash .github/scripts/install_tools.sh validate
-      - name: Lint charts and validate rendered resources
-        run: pipx run .github/scripts/validate_apps.py
-      - name: Run Kyverno tests when fixtures are defined
-        if: hashFiles('tests/kubernetes-policies/**/kyverno-test.yaml') != ''
-        run: kyverno test tests/kubernetes-policies --require-tests
-
-  lint-terraform:
-    name: Terraform (${{ matrix.root }})
-    strategy:
-      matrix:
-        root: [google-cloud-bootstrap, kubernetes-cluster]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: ${{ matrix.root }}
-    steps:
-      - *checkout
-      # hashicorp/setup-terraform v4.0.1
-      - &setup-terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
-        with:
-          terraform_version: 1.17.3
-          terraform_wrapper: false
-      # terraform-linters/setup-tflint v6.3.2
-      - uses: >-
-          terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337
-        with:
-          tflint_version: v0.66.0
-      - name: Check Terraform and example formatting
-        run: |
-          terraform fmt -check -diff -recursive
-          terraform fmt -check -diff - < terraform.tfvars.example
-          if [[ "$PWD" == */kubernetes-cluster ]]; then
-            terraform fmt -check -diff - < backend.tf.example
-          fi
-      - name: Validate Terraform with locked providers
-        run: |
-          terraform init -backend=false -input=false -lockfile=readonly
-          terraform validate
-      - name: Run TFLint
-        run: |
-          tflint --init
-          tflint --recursive
-      - name: Test plans with a mock Google provider
-        run: terraform test
+      id-token: write
+    uses: ./.github/workflows/drift-detection.yml
 
   plan-cluster:
     name: Review cluster plan
-    needs: [lint-yaml, lint-terraform, validate-apps]
+    needs: checks
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' &&
-        github.actor_id == '80728') ||
-       (github.event_name == 'schedule' && vars.GCP_PROJECT_ID != ''))
+      github.event_name == 'workflow_dispatch' && github.actor_id == '80728'
     runs-on: ubuntu-latest
     environment: terraform-plan
     permissions: &cloud-permissions
@@ -134,10 +59,14 @@ jobs:
       TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER_NAME }}
       TF_VAR_node_service_account: ${{ vars.GKE_NODE_SERVICE_ACCOUNT }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-      OPERATION: ${{ inputs.operation || 'drift' }}
+      OPERATION: ${{ inputs.operation }}
       CONFIRMATION: ${{ inputs.confirmation }}
     steps:
-      - *checkout
+      # actions/checkout v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Check bootstrap identities before planning
         env:
           PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -151,7 +80,12 @@ jobs:
           if [[ "$OPERATION" == apply ]]; then
             : "${DEPLOYER:?Set GCP_POLICY_SERVICE_ACCOUNT}"
           fi
-      - *setup-terraform
+      # hashicorp/setup-terraform v4.0.1
+      - &setup-terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
       # google-github-actions/auth v3.1.0
       - uses: >-
           google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
@@ -161,8 +95,8 @@ jobs:
           service_account: ${{ vars.GCP_PLAN_SERVICE_ACCOUNT }}
       - name: Review changes without applying
         id: plan
-        working-directory: kubernetes-cluster
-        run: python3 ../.github/scripts/cluster_plan.py plan
+        working-directory: infrastructure/gke
+        run: python3 ../../scripts/cluster_plan.py plan
 
   apply-cluster:
     name: Apply approved cluster plan
@@ -185,10 +119,10 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
       - name: Regenerate and apply only matching changes
-        working-directory: kubernetes-cluster
+        working-directory: infrastructure/gke
         env:
           APPROVED_DIGEST: ${{ needs.plan-cluster.outputs.digest }}
-        run: python3 ../.github/scripts/cluster_plan.py apply
+        run: python3 ../../scripts/cluster_plan.py apply
 
   deploy-apps:
     name: Bootstrap Argo CD and sync applications
@@ -205,7 +139,7 @@ jobs:
     steps:
       - *checkout
       - name: Install Helm and Argo CD CLI
-        run: bash .github/scripts/install_tools.sh deploy
+        run: bash scripts/install_tools.sh deploy
       # google-github-actions/auth v3.1.0
       - uses: >-
           google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
@@ -228,12 +162,12 @@ jobs:
           kubectl wait --for=condition=Ready nodes \
             -l cloud.google.com/gke-nodepool=primary --timeout=5m
       - name: Bootstrap Argo CD and wait for its controllers
-        working-directory: kubernetes-deployments/argocd
+        working-directory: platform/argocd
         run: |
           helm upgrade --install argocd argo-cd \
             --repo https://argoproj.github.io/argo-helm \
             --version "$(cat chart-version)" --values values.yaml \
             --namespace argocd --create-namespace --wait --timeout 10m
           kubectl config set-context --current --namespace=argocd
-      - name: Sync root, Kyverno, monitoring and policies in order
-        run: python3 .github/scripts/sync_apps.py "$GITHUB_SHA"
+      - name: Sync the root, policies and observability applications
+        run: python3 scripts/sync_apps.py "$GITHUB_SHA"

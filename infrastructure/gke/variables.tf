@@ -65,7 +65,7 @@ variable "deletion_protection" {
 variable "node_service_account" {
   type        = string
   nullable    = false
-  description = "Worker service account created by google-cloud-bootstrap."
+  description = "Worker service account created by infrastructure/bootstrap."
 
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]+@[a-z0-9-]+[.]iam[.]gserviceaccount[.]com$", var.node_service_account))

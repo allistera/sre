@@ -1,0 +1,66 @@
+---
+rule_files:
+  - production-readiness-alerts.yaml
+evaluation_interval: 1m
+tests:
+  - name: Replica shortfalls must last ten minutes and clear on recovery
+    interval: 1m
+    input_series:
+      - series: >-
+          kube_deployment_spec_replicas{namespace="default",deployment="api"}
+        values: '3+0x12'
+      - series: >-
+          kube_deployment_status_replicas_available{namespace="default",deployment="api"}
+        values: '2+0x10 3 3'
+      - series: >-
+          kube_statefulset_replicas{namespace="default",statefulset="db"}
+        values: '2+0x12'
+      - series: >-
+          kube_statefulset_status_replicas_ready{namespace="default",statefulset="db"}
+        values: '1+0x10 2 2'
+      - series: >-
+          kube_deployment_spec_replicas{namespace="other",deployment="api"}
+        values: '3+0x12'
+      - series: >-
+          kube_deployment_status_replicas_available{namespace="other",deployment="api"}
+        values: '0+0x12'
+      - series: >-
+          kube_statefulset_replicas{namespace="other",statefulset="db"}
+        values: '2+0x12'
+      - series: >-
+          kube_statefulset_status_replicas_ready{namespace="other",statefulset="db"}
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: DeploymentReplicasUnavailable
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: StatefulSetReplicasNotReady
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: DeploymentReplicasUnavailable
+        exp_alerts:
+          - exp_labels:
+              namespace: default
+              deployment: api
+              severity: warning
+            exp_annotations:
+              summary: >-
+                Deployment default/api has fewer available replicas
+                than requested.
+      - eval_time: 10m
+        alertname: StatefulSetReplicasNotReady
+        exp_alerts:
+          - exp_labels:
+              namespace: default
+              statefulset: db
+              severity: warning
+            exp_annotations:
+              summary: >-
+                StatefulSet default/db has fewer ready replicas than requested.
+      - eval_time: 11m
+        alertname: DeploymentReplicasUnavailable
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: StatefulSetReplicasNotReady
+        exp_alerts: []

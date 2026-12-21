@@ -3,6 +3,7 @@
 # ///
 """Lint and render the bootstrap charts, then check their Kubernetes schemas."""
 
+import argparse
 import json
 import subprocess
 import tempfile
@@ -10,9 +11,9 @@ from pathlib import Path
 
 import yaml
 
-DEPLOYMENTS = Path("kubernetes-deployments")
+DEPLOYMENTS = Path("platform")
 KUBERNETES = "1.36.0"
-ALERTS = Path("kubernetes-policies/monitoring/production-readiness-alerts.yaml")
+ALERTS = Path("observability/alerts")
 
 
 def render(chart, release, output, *options):
@@ -31,11 +32,14 @@ def upstream(work, chart, repo, version, release, values):
     return output
 
 
-def check_kyverno_probes(manifest):
+def check_kyverno(work, manifest):
+    resources = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
+    crd = next(o for o in resources
+               if o["metadata"]["name"] == "validatingpolicies.policies.kyverno.io")
+    write_schema(work, crd["spec"], "v1")
     deployments = {
         obj["metadata"]["name"]: obj["spec"]["template"]["spec"]
-        for obj in yaml.safe_load_all(manifest.read_text())
-        if obj and obj["kind"] == "Deployment"
+        for obj in resources if obj["kind"] == "Deployment"
     }
     for name in ("kyverno-admission-controller", "kyverno-cleanup-controller"):
         pod = deployments[name]
@@ -60,21 +64,26 @@ def check_monitoring(work, manifest):
                for o in yaml.load_all(manifest.read_text(), Loader=MonitoringLoader) if o}
     prom = objects["Prometheus", "monitoring"]["spec"]
     monitor = objects["ServiceMonitor", "monitoring-kube-state-metrics"]
-    alerts = yaml.safe_load(ALERTS.read_text())
-    for prefix, obj in (("rule", alerts), ("serviceMonitor", monitor)):
+
+    def check_selector(prefix, obj):
         metadata = obj["metadata"]
         namespace = prom[prefix + "NamespaceSelector"]["matchLabels"]
         selector = prom[prefix + "Selector"]["matchLabels"]
         if (namespace != {"kubernetes.io/metadata.name": metadata["namespace"]}
                 or not selector.items() <= metadata["labels"].items()):
             raise SystemExit(f"Prometheus does not select {metadata['name']}")
+
+    check_selector("serviceMonitor", monitor)
     if not any(e["port"] == "http" and e.get("honorLabels")
                for e in monitor["spec"]["endpoints"]):
         raise SystemExit("Preserve the workload namespace on kube-state-metrics samples")
 
-    rules = work / "rules.yaml"
-    rules.write_text(yaml.safe_dump(alerts["spec"]))
-    subprocess.run(["promtool", "check", "rules", rules], check=True)
+    for path in sorted(ALERTS.glob("*.yaml")):
+        alerts = yaml.safe_load(path.read_text())
+        check_selector("rule", alerts)
+        rules = work / "rules.yaml"
+        rules.write_text(yaml.safe_dump(alerts["spec"]))
+        subprocess.run(["promtool", "check", "rules", rules], check=True)
     for plural in ("prometheuses", "servicemonitors", "prometheusrules"):
         crd = objects["CustomResourceDefinition", plural + ".monitoring.coreos.com"]
         write_schema(work, crd["spec"], "v1")
@@ -98,7 +107,11 @@ def validate(work):
            f'{parameter["name"]}={parameter["value"]}')
     apps = {app["metadata"]["name"]: app["spec"]
             for app in yaml.safe_load_all(children.read_text())}
-    if any(src["targetRevision"] != revision for src in (source, apps["policies"]["source"])):
+    for name in ("policies", "observability"):
+        child = apps[name]["source"]
+        if child["path"] != name or child["targetRevision"] != revision:
+            raise SystemExit(f"{name} must deploy its own directory at the reviewed revision")
+    if source["targetRevision"] != revision:
         raise SystemExit("Every Git source must pin the same revision")
     argo = upstream(work, "argo-cd", "https://argoproj.github.io/argo-helm",
                     (argocd / "chart-version").read_text().strip(),
@@ -111,7 +124,7 @@ def validate(work):
         path = chart["helm"]["valueFiles"][0].removeprefix(f'${values["ref"]}/')
         manifests[name] = upstream(work, chart["chart"], chart["repoURL"],
                                    chart["targetRevision"], name, path)
-    check_kyverno_probes(manifests["kyverno"])
+    check_kyverno(work, manifests["kyverno"])
     check_monitoring(work, manifests["monitoring"])
 
     # The default registry omits CRDs and custom resources.
@@ -130,10 +143,19 @@ def validate(work):
 
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
-                    "-schema-location", "default", argo, *manifests.values(), ALERTS,
+                    "-schema-location", "default", argo, *manifests.values(), "policies", "observability",
                     argocd / "projects.yaml", root, children], check=True)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="Keep rendered manifests for inspection")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        validate(Path(directory))
+        work = Path(directory)
+        validate(work)
+        if args.output:
+            args.output.mkdir(parents=True, exist_ok=True)
+            for name in ("root", "children", "argocd", "kyverno", "monitoring"):
+                manifest = work / f"{name}.yaml"
+                (args.output / manifest.name).write_bytes(manifest.read_bytes())
