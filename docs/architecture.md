@@ -27,7 +27,7 @@ exchanges GitHub OIDC credentials for its own Google identity.
 ## Cluster applications
 
 Helm manages Argo CD. The [root Application](../platform/argocd/root.yaml)
-uses the [App of Apps pattern][apps] to create five children.
+uses the [App of Apps pattern][apps] to create four children.
 All Git sources pin the dispatched commit. Upstream charts pin a version.
 The [projects](../platform/argocd/projects.yaml) restrict repositories,
 resource kinds and destinations.
@@ -38,7 +38,6 @@ resource kinds and destinations.
 | `policies` | [Policies](../policies/) | Audit workloads |
 | `monitoring` | [Stack][prom] and [dashboards](../dashboards/) | Prometheus and Grafana |
 | `observability` | [Alerts](../observability/alerts/) | Evaluate metrics |
-| `sample` | [Sample](../sample/) | Exercise the rollout and audit checks |
 
 The [sync script](../scripts/sync_apps.py) installs the projects and root
 using a temporary kubeconfig. The CLI uses `--core` and the server stays
@@ -49,8 +48,7 @@ internal. After the root syncs, two sequences run in order.
 2. Create the Grafana admin Secret if missing. Sync monitoring and wait
    for its CRDs, Prometheus Operator, kube-state-metrics, Grafana and
    Prometheus before the observability dry run and sync.
-3. Once both sequences succeed, dry-run and sync the sample service,
-   then run [deployment checks](runbooks/operations.md).
+3. Once both sequences succeed, run [deployment checks](runbooks/operations.md).
 
 A failed command in either sequence prevents its remaining steps. The
 other sequence can still complete. The job reports any failed sequence.
@@ -65,7 +63,7 @@ and cleanup controller probes target the named HTTPS port.
 Prometheus selects rules labelled `release: monitoring` in `default` and
 scrapes kube-state-metrics in `monitoring`. The ServiceMonitor preserves
 workload namespace labels. The exporter also watches Argo CD Applications
-and Kyverno PolicyReports. Prometheus scrapes kubelet usage and the sample.
+and Kyverno PolicyReports. Prometheus scrapes kubelet usage and Grafana.
 Grafana mounts a ConfigMap from the dashboard chart at the same Git
 revision. Helm resolves the JSON import placeholders to the provisioned
 Prometheus data source. Grafana needs no Kubernetes API access.

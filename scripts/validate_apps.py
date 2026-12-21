@@ -165,7 +165,9 @@ def validate(work):
            f'{parameter["name"]}={parameter["value"]}')
     apps = {app["metadata"]["name"]: app["spec"]
             for app in yaml.safe_load_all(children.read_text())}
-    for name in ("policies", "observability", "sample"):
+    if set(apps) != {"kyverno", "policies", "monitoring", "observability"}:
+        raise SystemExit("Unexpected Argo CD application inventory")
+    for name in ("policies", "observability"):
         child = apps[name]["source"]
         if child["path"] != name or child["targetRevision"] != revision:
             raise SystemExit(f"{name} must deploy its own directory at the reviewed revision")
@@ -189,8 +191,6 @@ def validate(work):
     manifests["dashboards"] = work / "dashboards.yaml"
     render(dashboard_source["path"], "monitoring", manifests["dashboards"])
     check_monitoring(work, manifests["monitoring"], manifests["dashboards"])
-    server = yaml.safe_load(Path("sample/server.yaml").read_text())["data"]["server.py"]
-    compile(server, "server.py", "exec")
 
     # The default registry omits CRDs and custom resources.
     url = (f"https://raw.githubusercontent.com/kubernetes/kubernetes/v{KUBERNETES}"
@@ -209,7 +209,7 @@ def validate(work):
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
                     "-schema-location", "default", argo, *manifests.values(), "policies", "observability",
-                    "sample", argocd / "projects.yaml", root, children], check=True)
+                    "tests/policies/compliant", argocd / "projects.yaml", root, children], check=True)
 
 
 if __name__ == "__main__":

@@ -119,6 +119,4 @@ def deploy(revision, policies=Path("policies"), observability=Path("observabilit
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision")
-    sample = manifest_files(Path("sample"))
     deploy(parser.parse_args().revision)
-    sync_manifests("sample", sample)
