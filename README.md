@@ -10,8 +10,8 @@ and pushes to `main` run checks only.
 [Run checks](#checks) · [Tear down](#drift-and-teardown)
 
 > [!NOTE]
-> All policy files are empty placeholders. The workflow installs Kyverno
-> and skips policy sync until you add rules.
+> The [readiness policies](#readiness-policies) audit workloads in the
+> `default` namespace. Violations appear in reports and do not block admission.
 
 ## Repository layout
 
@@ -72,12 +72,42 @@ in dependency order.
    installs the pinned chart. The workflow waits for the validation CRDs and
    admission controller.
 3. [policies](kubernetes-deployments/applications/templates/policies.yaml)
-   syncs after all populated `.yaml` files pass a server-side dry run.
+   syncs after all enabled manifests pass a server-side dry run.
 
 **If a sync fails**, the cluster may be partially deployed and still billable.
 Revert the change on `main` and run `apply` again. Automatic sync, self-healing
 and pruning are off. Remove obsolete resources separately, even after
 deleting their files.
+
+### Readiness policies
+
+| Scope | Checks |
+| --- | --- |
+| [Pod resources](kubernetes-policies/resources/) | Positive CPU and memory requests and limits for each container and init container |
+| [Container images](kubernetes-policies/supply-chain/) | A SHA-256 digest and no explicit or implicit `latest` tag |
+| [Deployments and StatefulSets](kubernetes-policies/reliability/) | At least two replicas, a matching PodDisruptionBudget and a topology spread constraint that selects the Pods |
+| Deployments, StatefulSets and DaemonSets | Liveness and readiness probes on each application container. Each configured probe, including startup, must time out within its period. |
+
+Kyverno also checks Pod templates through controller rule generation.
+Kubernetes can copy limits into missing requests before admission. CI tests
+the original limits-only manifest, so live results can differ. The budget
+check needs permission to list PodDisruptionBudgets in the workload namespace.
+
+After deployment, inspect `kubectl get validatingpolicies.policies.kyverno.io`
+and `kubectl get policyreports -n default`. Verify reports with representative
+workloads before broadening the namespace selector or enabling enforcement.
+
+<details>
+<summary>Enable replica availability alerts</summary>
+
+The [optional alerts](kubernetes-policies/monitoring/production-readiness-alerts.yaml)
+warn after ten minutes of unavailable Deployment replicas or unready
+StatefulSet replicas. Install Prometheus Operator, configure Prometheus to
+scrape kube-state-metrics and select this rule in `default`, then remove
+`# +argocd:skip-file-rendering` from the manifest. The workflow and Argo CD
+both skip files with this marker. Run `apply` to sync the rule.
+
+</details>
 
 ### Add policies
 

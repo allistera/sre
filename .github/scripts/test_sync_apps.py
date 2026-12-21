@@ -46,6 +46,13 @@ class ApplicationDeploymentTest(unittest.TestCase):
         self.assertEqual(commands[-2][:4], ["argocd", "app", "sync", "policies"])
         self.assertEqual(commands[-1][:4], ["argocd", "app", "wait", "policies"])
 
+    def test_optional_alerts_follow_argo_rendering_marker(self, run):
+        alert = self.root / "alert.yaml"
+        alert.write_text("---\n# +argocd:skip-file-rendering\nkind: PrometheusRule\n")
+        deploy(self.revision, self.root)
+        self.assertFalse(any("--dry-run=server" in c.args[0] for c in run.call_args_list))
+        self.assertFalse(any("policies" in c.args[0] for c in run.call_args_list))
+
     def test_failed_readiness_or_dry_run_stops_policy_sync(self, run):
         (self.root / "rule.yaml").write_text("kind: ClusterPolicy\n")
         for failure in ("kyverno", "rollout", "--dry-run=server"):

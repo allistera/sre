@@ -20,7 +20,11 @@ def policy_files(directory):
             raise SystemExit(f"Refusing to deploy a symlink: {path}")
         if not path.is_file():
             continue
-        lines = (line.strip() for line in path.read_text().splitlines())
+        content = path.read_text()
+        # Match Argo CD directory rendering, including optional manifests.
+        if "+argocd:skip-file-rendering" in content:
+            continue
+        lines = (line.strip() for line in content.splitlines())
         if any(line not in ("", "---", "...") and not line.startswith("#")
                for line in lines):
             files.extend(["-f", str(path)])
