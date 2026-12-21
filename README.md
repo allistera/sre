@@ -7,7 +7,10 @@ cluster. Argo CD deploys Kyverno policies and Prometheus alerts. The
 policies audit workloads in `default` without blocking admission.
 
 [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) ·
-[Policy catalogue](docs/policies.md) · [Contributing](CONTRIBUTING.md)
+[Policy catalogue](docs/policies.md) · [Operations][ops] ·
+[Contributing](CONTRIBUTING.md)
+
+[ops]: docs/runbooks/operations.md
 
 ```mermaid
 flowchart TD
@@ -18,6 +21,9 @@ flowchart TD
     D --> M[Prometheus Operator]
     K --> P[Admission policies]
     M --> R[Readiness alerts]
+    D --> S[Sample service]
+    S --> R
+    R --> E[Alertmanager]
 ```
 
 ## Getting started
@@ -39,7 +45,9 @@ and run `make check`. This does not provision infrastructure.
 | [infrastructure/](infrastructure/) | Bootstrap and GKE Terraform roots |
 | [platform/](platform/) | Argo CD applications and controller settings |
 | [policies/](policies/) | Kyverno audit rules |
-| [observability/](observability/) | Prometheus alert definitions |
+| [sample/](sample/) | Internal HTTP service and readiness example |
+| [observability/](observability/) | Prometheus alerts, SLOs and scores |
+| [dashboards/](dashboards/) | Importable Grafana dashboards |
 | [scripts/](scripts/) | Planning, validation and rollout automation |
 | [tests/](tests/) | Policy fixtures, alert scenarios and automation tests |
 | [docs/runbooks/](docs/runbooks/) | Rollout and alert troubleshooting |

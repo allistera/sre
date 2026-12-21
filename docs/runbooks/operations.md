@@ -1,0 +1,164 @@
+# Operate the SRE demo
+
+## Read the deployment report
+
+The [workflow](../../.github/workflows/kubernetes-deployment.yml) checks all
+workers, Argo CD health and sync, the four Kyverno controllers, audit
+policies, sample HTTP response, policy reports, metrics and rule health.
+Failure summaries contain counts and known waiting reasons. Inspect the
+[rollout runbook](rollout.md) privately for more detail.
+
+The audit check creates a uniquely named zero-replica Deployment in
+`default`. It compares report UIDs for the real sample and the temporary
+Deployment, then deletes the temporary object even after a failed check.
+If a runner was cancelled, inspect any remaining `audit-check-` Deployment
+and verify ownership before removing it. No automatic rollback runs.
+
+The sample is internal. Its readiness probe exercises `/synthetic` every
+ten seconds. To exercise a real request, forward the service locally
+and visit the root path on port 8080.
+
+```sh
+kubectl -n default port-forward svc/sample 8080:8080
+```
+
+Change the ConfigMap name and matching volume reference when changing
+the embedded server so that Kubernetes rolls out the new code.
+
+## Review readiness
+
+Run `make scorecard` or read the CI summary. Kyverno evaluates the YAML
+under [sample](../../sample/) using the namespace, budgets and network
+policies as local context. Each Deployment and StatefulSet receives up to
+100 points. Matched rules have equal weight within each category.
+
+| Category | Points |
+| --- | ---: |
+| Reliability | 30 |
+| Resources | 20 |
+| Security | 20 |
+| Supply chain | 10 |
+| Networking | 10 |
+| Governance | 10 |
+
+The default minimum is 85. Set repository variable `READINESS_MINIMUM`
+to an integer from 0 to 100. The comma-separated `CRITICAL_POLICIES`
+defaults to `disallow-privileged,require-non-root,restrict-host-namespaces`.
+Critical findings, failed supporting resources and incomplete evaluations
+fail CI. Each violation links to its rule and gives remediation.
+The image signature check needs registry access and runs only in Kyverno.
+See the [catalogue](../policies.md) for its scope.
+
+CI runs on PRs and again before cloud operations. Require the platform
+job in the branch ruleset to make it mandatory for merges. Live score
+history in Grafana uses reported pass, fail and error results. Kubernetes
+defaults, delayed scans and missing reports can change these scores.
+Compare the full policy list with the report before treating it as complete.
+
+## Inspect metrics and dashboards
+
+Use the existing Grafana instance with a Prometheus data source that
+can **privately** reach the monitoring service. Import each JSON file in
+[dashboards](../../dashboards/) and choose that data source. No public
+endpoint or Grafana server is provisioned. For local Prometheus inspection
+use the following command on a machine with cluster access.
+
+```sh
+kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090
+```
+
+- **Cluster** shows worker readiness, pressure, Argo CD and scrapes.
+- **Application** separates total and non-probe requests and shows restarts.
+- **Compliance** groups scores by owner and application, shows violations
+  and compares with the previous day.
+- **SLOs** shows budget remaining and burn rates. Availability targets
+  99.9% of minutes with a successful sample scrape. Success targets 99.5%
+  of responses written without an I/O failure. Latency targets 95% of
+  responses within 500 ms. The latter two include synthetic requests.
+  These are internal indicators. They cannot measure client network time.
+- **Costs** shows observed worker hours, illustrative worker spend and
+  demand relative to CPU and memory requests. Match the example rate to
+  your own before using it for planning.
+
+The rolling period is 30 days. Remaining budget is one minus the observed
+bad fraction divided by the allowed bad fraction. Negative means exhausted.
+Missing request traffic yields no request ratio. History is partial after
+startup or storage loss. The 32-day, 4 GB retention limits use ephemeral
+storage. Replacing a Pod can reset history.
+
+## Respond to alerts
+
+| Signal | First action |
+| --- | --- |
+| Fast or slow burn | Compare availability, latency and errors with rollouts. |
+| Crash loop, restarts or OOM | Check exit reason, limits and previous logs. |
+| Unschedulable Pod or node pressure | Check events, requests and capacity. |
+| Failed Job | Inspect completion status and retry limits before rerunning. |
+| Argo CD health or sync | Compare the selected revision with live state. |
+| Policy violation | Inspect the report and follow the policy message. |
+| Failed scrape or missing data | Check targets, discovery, RBAC and rules. |
+| Idle demo or allocation warning | Review usage and manual teardown. |
+
+Fast burn requires over 14.4 times budget consumption across 5 minutes
+and 1 hour for 2 minutes. Slow burn requires over 6 times across 30
+minutes and 6 hours for 15 minutes. Verify both windows recover.
+After remediation confirm metrics return and the alert resolves. For
+replica alerts see the [replica runbook](replicas.md).
+
+## Configure email privately
+
+Prometheus routes to Alertmanager. Without the `sre-email` Secret in
+`monitoring` the operator uses a no-op receiver. Provision the key
+`alertmanager.yaml` externally with a complete Alertmanager configuration.
+The following example uses reserved example addresses. Replace the SMTP
+host, sender and recipient privately. Add any required SMTP authentication
+in the secret manager. Never put credentials or real destinations in Git.
+
+```yaml
+global:
+  smtp_smarthost: smtp.example.org:587
+  smtp_from: sre@example.org
+  smtp_require_tls: true
+route:
+  receiver: email
+  group_by: [alertname, namespace]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: email
+    email_configs:
+      - to: oncall@example.org
+        send_resolved: true
+```
+
+Validate the private configuration with `amtool check-config`. Check
+Alertmanager readiness and notification failures after provisioning.
+Confirm delivery with an authorised test before relying on email.
+Recreate the Secret after cluster teardown.
+
+## Control spend
+
+The plan defaults to a **£100 monthly budget**. The example model uses
+730 hours, £0.03 per worker hour and £0.06 per hour for shared costs.
+These are illustrative inputs. Three workers produce £109.50 per month.
+Use these optional repository variables to supply your own assumptions.
+
+| Variable | Meaning |
+| --- | --- |
+| `MONTHLY_BUDGET_GBP` | Warning threshold in pounds |
+| `WORKER_GBP_HOUR` | Hourly rate per planned worker, including disk |
+| `PLATFORM_GBP_HOUR` | Combined hourly cluster and networking overhead |
+| `REMIND_AFTER_HOURS` | Daily reminder threshold, default 24 hours |
+
+Estimates use planned zones or assume three when unknown. Review usage,
+credits, tax and actual billing separately. Warnings do not cap spending.
+The daily drift job also checks age and flags matching VPC, router and
+NAT resources if the cluster is absent, even with empty Terraform state.
+Inspect the project before acting on a name match. Unrelated resources,
+disks and load balancers are outside this scan.
+
+The idle alert waits for six hours of no non-probe requests. Review peaks
+below 25% of requests or sustained use above 90% alongside throttling and
+OOM history. Verify changes under realistic load. Resizing and
+[teardown](../deployment.md#drift-and-teardown) remain manual.

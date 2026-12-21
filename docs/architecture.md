@@ -27,7 +27,7 @@ exchanges GitHub OIDC credentials for its own Google identity.
 ## Cluster applications
 
 Helm manages Argo CD. The [root Application](../platform/argocd/root.yaml)
-uses the [App of Apps pattern][apps] to create four children.
+uses the [App of Apps pattern][apps] to create five children.
 All Git sources pin the dispatched commit. Upstream charts pin a version.
 The [projects](../platform/argocd/projects.yaml) restrict repositories,
 resource kinds and destinations.
@@ -37,7 +37,8 @@ resource kinds and destinations.
 | `kyverno` | [Kyverno values][kyverno] | Admission and reports |
 | `policies` | [Policies](../policies/) | Audit workloads |
 | `monitoring` | [Prometheus values][prom] | Collect and evaluate metrics |
-| `observability` | [Alerts](../observability/alerts/) | Declare alert rules |
+| `observability` | [Alerts](../observability/alerts/) | Evaluate metrics |
+| `sample` | [Sample](../sample/) | Exercise the rollout and audit checks |
 
 The [sync script](../scripts/sync_apps.py) installs the projects and root
 using a temporary kubeconfig. The CLI uses `--core` and the server stays
@@ -47,6 +48,9 @@ internal. After the root syncs, two sequences run in order.
    sync policies.
 2. Wait for monitoring CRDs, Prometheus Operator, kube-state-metrics and
    Prometheus availability, then dry-run and sync observability.
+
+3. Once both sequences succeed, dry-run and sync the sample service,
+   then run [deployment checks](runbooks/operations.md).
 
 A failed command in either sequence prevents its remaining steps. The
 other sequence can still complete. The job reports any failed sequence.
@@ -60,8 +64,10 @@ and cleanup controller probes target the named HTTPS port.
 
 Prometheus selects rules labelled `release: monitoring` in `default` and
 scrapes kube-state-metrics in `monitoring`. The ServiceMonitor preserves
-workload namespace labels. The stack keeps up to 24 hours of metrics on
-ephemeral storage. No external notification receiver is configured.
+workload namespace labels. The exporter also watches Argo CD Applications
+and Kyverno PolicyReports. Prometheus scrapes kubelet usage and the sample.
+Alertmanager reads a separately managed email configuration. See the
+[operations guide](runbooks/operations.md) for retention and setup.
 
 [deploy]: ../.github/workflows/kubernetes-deployment.yml
 [drift]: ../.github/workflows/drift-detection.yml

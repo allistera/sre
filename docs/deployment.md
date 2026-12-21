@@ -7,7 +7,10 @@ once in a dedicated project. The [configuration helper][helper] checks the
 three GitHub environments and sets nine [repository variables][outputs].
 Review [requirements and costs](../infrastructure/gke/README.md).
 The default pool runs one `e2-medium` worker per zone, typically three in
-total. Idle workers still incur charges.
+total. Idle workers still incur charges. Check [budget settings][costs]
+before previewing a plan.
+
+[costs]: runbooks/operations.md#control-spend
 
 For an existing checkout, keep ignored local files with their Terraform
 root. Git does not move untracked files on pull. Back up state securely,
@@ -32,6 +35,8 @@ select **Run workflow** on `main`.
 4. **Bootstrap Argo CD and sync applications** starts automatically. It
    waits for the API and primary nodes, installs or upgrades Argo CD and
    syncs the [applications](architecture.md#cluster-applications).
+   Inspect the [deployment report](runbooks/operations.md) and any
+   diagnostic counts before relying on the environment.
 
 Use the [connection instructions][connect] to inspect the deployed revision,
 [policy reports](policies.md) and [alert status](runbooks/replicas.md).
