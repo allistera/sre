@@ -1,0 +1,72 @@
+# Architecture
+
+## Infrastructure and trust
+
+The [bootstrap root](../infrastructure/bootstrap/README.md) owns APIs,
+service accounts, Workload Identity Federation and the versioned state
+bucket. Operators keep its own state private and backed up separately.
+The [GKE root](../infrastructure/gke/README.md) owns the regional cluster,
+private worker pool, network and NAT. Its remote state uses the prefix
+`gke/<project-id>/<cluster-name>`. Cluster teardown preserves bootstrap.
+
+[CI](../.github/workflows/ci.yml) runs without cloud permissions on pull
+requests and pushes to main. The [deployment workflow][deploy] calls the
+same checks before manual operations and scheduled drift detection.
+
+The [Google trust condition][trust] pins the repository and owner IDs,
+workflow path and main branch. The schedule stays in that workflow.
+Its [reusable drift job][drift] only uses the plan identity. Each cloud job
+exchanges GitHub OIDC credentials for its own Google identity.
+
+| GitHub environment | Responsibility |
+| --- | --- |
+| `terraform-plan` | Preview infrastructure and check for drift |
+| `terraform-apply` | Apply a reviewed change after approval |
+| `kubernetes-deployer` | Bootstrap Argo CD and sync the selected commit |
+
+## Cluster applications
+
+Helm manages Argo CD. The [root Application](../platform/argocd/root.yaml)
+uses the [App of Apps pattern][apps] to create four children.
+All Git sources pin the dispatched commit. Upstream charts pin a version.
+The [projects](../platform/argocd/projects.yaml) restrict repositories,
+resource kinds and destinations.
+
+| Application | Source | Role |
+| --- | --- | --- |
+| `kyverno` | [Kyverno values][kyverno] | Admission and reports |
+| `policies` | [Policies](../policies/) | Audit workloads |
+| `monitoring` | [Prometheus values][prom] | Collect and evaluate metrics |
+| `observability` | [Alerts](../observability/alerts/) | Declare alert rules |
+
+The [sync script](../scripts/sync_apps.py) installs the projects and root
+using a temporary kubeconfig. The CLI uses `--core` and the server stays
+internal. After the root syncs, two sequences run in order.
+
+1. Wait for Kyverno CRDs and the admission controller, then dry-run and
+   sync policies.
+2. Wait for monitoring CRDs, Prometheus Operator, kube-state-metrics and
+   Prometheus availability, then dry-run and sync observability.
+
+A failed command in either sequence prevents its remaining steps. The
+other sequence can still complete. The job reports any failed sequence.
+Automatic sync, self-healing and pruning are disabled.
+
+## Runtime details
+
+Kyverno uses three admission replicas. Webhook Pods use port `10250` for
+[GKE control plane access][firewall]. CI verifies that all six admission
+and cleanup controller probes target the named HTTPS port.
+
+Prometheus selects rules labelled `release: monitoring` in `default` and
+scrapes kube-state-metrics in `monitoring`. The ServiceMonitor preserves
+workload namespace labels. The stack keeps up to 24 hours of metrics on
+ephemeral storage. No external notification receiver is configured.
+
+[deploy]: ../.github/workflows/kubernetes-deployment.yml
+[drift]: ../.github/workflows/drift-detection.yml
+[trust]: ../infrastructure/bootstrap/workload-identity.tf
+[apps]: https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/
+[kyverno]: ../platform/kyverno/values.yaml
+[prom]: ../platform/prometheus/values.yaml
+[firewall]: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/firewall-rules
