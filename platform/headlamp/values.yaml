@@ -15,6 +15,56 @@ resources:
     memory: 64Mi
   limits:
     memory: 256Mi
+# The image already serves the Prometheus plugin as a static plugin.
+# Install the others from pinned releases and verify each archive.
+initContainers:
+  - name: install-plugins
+    # alpine 3.25.1
+    image: >-
+      docker.io/library/alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+    command: [/bin/sh, -euc]
+    args:
+      - |
+        release=https://github.com/headlamp-k8s/plugins/releases/download
+        install() {
+          wget -q -O /plugins/archive.tgz \
+            "$release/$1-$2/headlamp-k8s-$1-$2.tar.gz"
+          echo "$3  /plugins/archive.tgz" | sha256sum -c -s
+          tar -xzf /plugins/archive.tgz -C /plugins
+          rm /plugins/archive.tgz
+          test -f "/plugins/$1/main.js"
+        }
+        install ai-assistant 0.5.0-alpha \
+          efe29409e91e51240d312c0819a0a4b058c3d99bd08af39c6b3a8d04aea06ad8
+        install kyverno 0.2.0-alpha \
+          4b64aa8f0a8169f9a37d893ec50eceae689b4d402aee57c42dc42826bdcf7540
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      seccompProfile:
+        type: RuntimeDefault
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 100
+      runAsGroup: 101
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
+    volumeMounts:
+      - name: plugins
+        mountPath: /plugins
+volumes:
+  - name: plugins
+    emptyDir:
+      sizeLimit: 32Mi
+volumeMounts:
+  - name: plugins
+    mountPath: /headlamp/plugins
+    readOnly: true
 extraManifests:
   - |
     apiVersion: networking.k8s.io/v1

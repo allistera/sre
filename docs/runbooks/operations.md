@@ -112,6 +112,27 @@ separate service account with neither binding.
 
 Sign out and stop the port-forward with Ctrl+C when finished.
 
+### Headlamp plugins
+
+The image serves the official Prometheus plugin. An init container
+installs the official AI Assistant and Kyverno plugins from pinned
+releases. It checks each archive's SHA-256 before unpacking it into a
+read-only volume. A mismatch or download failure keeps Headlamp from
+starting. Update a plugin's version and checksum together in the
+[Headlamp values](../../platform/headlamp/values.yaml).
+
+- **Kyverno** lists policies and reports. Its views use your login's
+  permissions.
+- **Prometheus** adds charts to workload details. It queries Prometheus
+  through the Kubernetes API service proxy. The viewer role cannot use
+  service proxies. The GKE control plane may also be unable to reach Pod
+  port 9090. In either case the charts stay empty.
+- **AI Assistant** is an alpha plugin. Choose a provider and enter its
+  API key in Headlamp. The browser stores the key, so it never enters the
+  repository or cluster. The plugin sends cluster details from your session
+  to that provider. Under `headlamp-admin` it can propose changes with that
+  login. Use the viewer token unless you need it to act.
+
 [headlamp]: https://headlamp.dev/docs/latest/installation/in-cluster/
 
 ## Inspect network flows
