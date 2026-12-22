@@ -1,3 +1,8 @@
 project_id   = "your-project-id"
 region       = "europe-west2"
 cluster_name = "sre-cluster"
+
+# Find it with: gcloud billing projects describe "$PROJECT_ID"
+# Omit the billingAccounts/ prefix.
+billing_account    = "012345-6789AB-CDEF01"
+monthly_budget_gbp = 100

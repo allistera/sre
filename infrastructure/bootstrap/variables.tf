@@ -32,3 +32,26 @@ variable "cluster_name" {
     error_message = "Provide a valid GKE cluster name of at most 25 characters."
   }
 }
+
+variable "billing_account" {
+  type        = string
+  nullable    = false
+  description = "Billing account ID linked to the project, for the spend budget."
+
+  validation {
+    condition     = can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.billing_account))
+    error_message = "Use the billing account ID, such as 012345-6789AB-CDEF01."
+  }
+}
+
+variable "monthly_budget_gbp" {
+  type        = number
+  nullable    = false
+  description = "Monthly project budget in pounds. The billing account must bill in GBP."
+  default     = 100
+
+  validation {
+    condition     = var.monthly_budget_gbp >= 1 && floor(var.monthly_budget_gbp) == var.monthly_budget_gbp
+    error_message = "Use a whole number of pounds of at least 1."
+  }
+}
