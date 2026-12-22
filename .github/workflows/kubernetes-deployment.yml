@@ -205,6 +205,13 @@ jobs:
           kubectl -n gke-managed-otel wait --for=condition=Ready pod \
             -l app=opentelemetry-collector --timeout=5m
           python3 scripts/sync_apps.py observability "$GITHUB_SHA"
+      - name: 5 — Observability — install private Headlamp dashboard
+        working-directory: platform/headlamp
+        run: |
+          helm upgrade --install headlamp headlamp \
+            --repo https://kubernetes-sigs.github.io/headlamp/ \
+            --version "$(cat chart-version)" --values values.yaml \
+            --namespace headlamp --create-namespace --wait --timeout 6m
       - name: 6 — Reliability — sample, autoscaling, probes and SLOs
         run: python3 scripts/sync_apps.py reliability "$GITHUB_SHA"
       - name: Verify rollout and publish deployment report

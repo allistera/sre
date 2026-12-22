@@ -1,0 +1,50 @@
+---
+clusterRoleBinding:
+  create: false
+config:
+  unsafeUseServiceAccountToken: false
+  enableServiceProxy: false
+  oidc:
+    secret:
+      create: false
+service:
+  type: ClusterIP
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+extraManifests:
+  - |
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: headlamp
+      namespace: headlamp
+    spec:
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/instance: headlamp
+      policyTypes: [Ingress]
+  # The UI Pod never runs as the viewer. Operators request short-lived tokens.
+  - |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: headlamp-viewer
+      namespace: headlamp
+    automountServiceAccountToken: false
+  - |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: headlamp-viewer
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: view
+    subjects:
+      - kind: ServiceAccount
+        name: headlamp-viewer
+        namespace: headlamp

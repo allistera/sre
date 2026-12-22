@@ -78,6 +78,33 @@ history in Grafana uses reported pass, fail and error results. Kubernetes
 defaults, delayed scans and missing reports can change these scores.
 Compare the full policy list with the report before treating it as complete.
 
+## Open Headlamp
+
+The observability phase installs the [official Headlamp chart][headlamp]
+in the `headlamp` namespace. [Connect to the cluster][connect] and keep
+this terminal open while you use the dashboard.
+
+```sh
+kubectl -n headlamp port-forward --address 127.0.0.1 service/headlamp 4466:80
+```
+
+Open [Headlamp](http://127.0.0.1:4466). From another terminal on macOS,
+copy a short-lived viewer token without printing it.
+
+```sh
+kubectl -n headlamp create token headlamp-viewer --duration=1h | pbcopy
+```
+
+Paste the token into the login form and clear the clipboard with
+`pbcopy </dev/null`. Request a new token when it expires. The viewer has
+the Kubernetes `view` role across namespaces and can read workloads and
+logs. It cannot read Secrets, list nodes or modify workloads. The Headlamp
+server uses a separate service account without the viewer binding.
+
+Sign out and stop the port-forward with Ctrl+C when finished.
+
+[headlamp]: https://headlamp.dev/docs/latest/installation/in-cluster/
+
 ## Inspect network flows
 
 After you [connect to the cluster][connect], forward the Hubble UI to

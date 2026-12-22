@@ -33,6 +33,27 @@ def upstream(work, chart, repo, version, release, values):
     return output
 
 
+def check_headlamp(manifest):
+    objects = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
+    service, = (o for o in objects if o["kind"] == "Service")
+    deployment, = (o for o in objects if o["kind"] == "Deployment")
+    policy, = (o for o in objects if o["kind"] == "NetworkPolicy")
+    binding, = (o for o in objects if o["kind"] == "ClusterRoleBinding")
+    template = deployment["spec"]["template"]
+    pod = template["spec"]
+    selector = policy["spec"]["podSelector"]["matchLabels"]
+    if (service["spec"]["type"] != "ClusterIP"
+            or any(o["kind"] in {"Ingress", "HTTPRoute", "Secret"} for o in objects)
+            or not selector.items() <= template["metadata"]["labels"].items()
+            or "Ingress" not in policy["spec"]["policyTypes"] or policy["spec"].get("ingress")):
+        raise SystemExit("Headlamp must stay private and accept only port-forwarded access")
+    viewer = {"kind": "ServiceAccount", "name": "headlamp-viewer", "namespace": "headlamp"}
+    if (pod["serviceAccountName"] != "headlamp"
+            or any("unsafe-use-service-account-token" in arg for arg in pod["containers"][0]["args"])
+            or binding["roleRef"]["name"] != "view" or binding["subjects"] != [viewer]):
+        raise SystemExit("Only the separate Headlamp viewer may receive the view binding")
+
+
 def check_kyverno(work, manifest):
     resources = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
     crd = next(o for o in resources
@@ -199,6 +220,11 @@ def validate(work):
             or not {"--dry-run", "--source=gateway-httproute", "--provider=google"} <= set(args)):
         raise SystemExit("ExternalDNS must preview HTTPRoute records using Cloud DNS")
 
+    headlamp = DEPLOYMENTS / "headlamp"
+    manifests["headlamp"] = upstream(
+        work, "headlamp", "https://kubernetes-sigs.github.io/headlamp/",
+        (headlamp / "chart-version").read_text().strip(), "headlamp", headlamp / "values.yaml")
+    check_headlamp(manifests["headlamp"])
     check_kyverno(work, manifests["kyverno"])
     dashboard_source = apps["monitoring"]["sources"][1]
     if dashboard_source.get("path") != "dashboards":
@@ -253,6 +279,7 @@ if __name__ == "__main__":
         validate(work)
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
-            for name in ("root", "children", "argocd", "kyverno", "monitoring", "dashboards", "external-dns"):
+            for name in ("root", "children", "argocd", "kyverno", "monitoring",
+                         "dashboards", "external-dns", "headlamp"):
                 manifest = work / f"{name}.yaml"
                 (args.output / manifest.name).write_bytes(manifest.read_bytes())

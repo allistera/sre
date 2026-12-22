@@ -64,6 +64,8 @@ For a partial rollout, follow the [recovery runbook](runbooks/rollout.md).
 5. **Observability** Verify Managed Prometheus and OpenTelemetry collectors.
    Wait for GKE's Hubble relay and deploy the [private UI](runbooks/operations.md#inspect-network-flows).
    Deploy in-cluster Prometheus, Grafana, Alertmanager and platform alerts.
+   Install [Headlamp](runbooks/operations.md#open-headlamp) with Helm and
+   wait for the dashboard to become ready.
 6. **Reliability** Sync the sample, HPA, disruption budget and synthetic
    probe. Load SLOs and verify the service and metrics.
 7. **Advanced capabilities** Optional. Linkerd, KEDA and Argo Rollouts stay
