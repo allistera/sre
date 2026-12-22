@@ -185,7 +185,13 @@ The rolling period is 30 days. Remaining budget is one minus the observed
 bad fraction divided by the allowed bad fraction. Negative means exhausted.
 Missing request traffic yields no request ratio. History is partial after
 startup or storage loss. The 32-day, 4 GB retention limits use ephemeral
-storage. Replacing a Pod can reset history.
+storage. Replacing a Pod can reset history. A persistent volume is not
+used because cluster teardown would leave its Persistent Disk behind.
+
+Managed Service for Prometheus keeps node, Pod and container metrics
+outside the cluster. Query them in Cloud Monitoring after a reset. It does
+not collect the sample, Argo CD or policy series, so the SLO, compliance
+and cost dashboards restart from the replacement Pod.
 
 ## Respond to alerts
 

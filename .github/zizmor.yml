@@ -1,0 +1,5 @@
+---
+rules:
+  # The pinned actionlint 1.7.12 rejects the suggested `$/` form.
+  self-repository:
+    disable: true

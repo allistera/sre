@@ -73,7 +73,7 @@ class ReadinessTest(unittest.TestCase):
                 "daemonset/anetd", "helm upgrade --install argocd", "sync_apps.py automation",
                 "sync_apps.py security", "helm upgrade --install external-dns",
                 "sync_apps.py observability", "helm upgrade --install headlamp headlamp",
-                "sync_apps.py reliability"]):
+                "sync_apps.py reliability"], strict=True):
             self.assertIn(required, step["run"])
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("if", step)

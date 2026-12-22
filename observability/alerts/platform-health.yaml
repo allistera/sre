@@ -109,13 +109,14 @@ spec:
               Kyverno reported an audit violation or evaluation error.
         - alert: ScrapeFailed
           expr: >-
-            up == 0
+            count by (namespace, job) (up == 0) > 0
           for: 5m
           labels:
             severity: warning
           annotations:
             summary: >-
-              Prometheus cannot scrape a target.
+              Prometheus cannot scrape {{ $value }} {{ $labels.job }}
+              target(s) in {{ $labels.namespace }}.
         - alert: TelemetryMissing
           expr: >-
             absent(kube_node_info) or

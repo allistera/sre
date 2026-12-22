@@ -1,0 +1,5 @@
+# Pin the rule set so Ruff upgrades do not change what CI enforces.
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "PLW1510"]

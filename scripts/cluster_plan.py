@@ -151,7 +151,7 @@ def needs_worker_upgrade(plan):
 
 
 def generate_plan(args, binary):
-    result = subprocess.run(args, stdout=subprocess.DEVNULL)
+    result = subprocess.run(args, check=False, stdout=subprocess.DEVNULL)
     if result.returncode not in (0, 2):
         raise SystemExit("Terraform failed to generate a plan.")
     return json.loads(subprocess.check_output(["terraform", "show", "-json", binary])), result.returncode

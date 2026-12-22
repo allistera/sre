@@ -11,10 +11,13 @@ test: test-automation test-terraform test-policies test-alerts scorecard
 
 lint-repo:
 	shopt -s nullglob; go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/*.{yml,yaml}
+	pipx run zizmor==1.33.1 --offline --config .github/zizmor.yml .github/workflows
 	pipx run --spec yamllint==1.38.0 yamllint --strict \
-		.github/workflows .github/dependabot.yml platform policies observability sample tests dashboards
-	bash -n infrastructure/bootstrap/configure-github.sh
-	bash -n scripts/install_tools.sh
+		.github/workflows .github/dependabot.yml .github/zizmor.yml \
+		platform policies observability sample tests dashboards
+	pipx run --spec shellcheck-py==0.12.0.1 shellcheck \
+		infrastructure/bootstrap/configure-github.sh scripts/install_tools.sh
+	pipx run ruff==0.17.8 check scripts tests
 
 lint-docs:
 	npx --yes --ignore-scripts markdownlint-cli2@0.25.0 \

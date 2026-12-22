@@ -88,7 +88,7 @@ class ApplicationDeploymentTest(unittest.TestCase):
         commands = [c.args[0] for c in run.call_args_list]
         preflights = [cmd for cmd in commands if "--dry-run=server" in cmd]
         self.assertEqual(len(preflights), 5)
-        for cmd, path, name in zip(preflights, (policy, self.network, alert), ("policies", "sample", "observability")):
+        for cmd, path, name in zip(preflights, (policy, self.network, alert), ("policies", "sample", "observability"), strict=False):
             self.assertEqual(cmd, [
                 "kubectl", "apply", "--server-side", "--dry-run=server",
                 "--namespace=default", "--field-manager=argocd-controller", "-f", str(path),
@@ -132,7 +132,7 @@ class ApplicationDeploymentTest(unittest.TestCase):
             ("--for=condition=Available", "observability"), (str(alert), "observability"),
         ]:
             with self.subTest(failure=failure):
-                def fail_at(command, **kwargs):
+                def fail_at(command, failure=failure, **kwargs):
                     if failure in command and (failure != "monitoring" or command[0] == "argocd"):
                         raise subprocess.CalledProcessError(1, command)
                     return subprocess.CompletedProcess(command, 0, stdout="present")
