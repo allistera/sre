@@ -4,6 +4,7 @@ provider "google" {
 
 resource "google_project_service" "required" {
   for_each = toset([
+    "billingbudgets.googleapis.com",
     "certificatemanager.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "cloudtrace.googleapis.com",

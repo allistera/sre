@@ -89,7 +89,7 @@ variable "enable_secret_manager" {
 }
 
 variable "preserve_dataplane_on_unlock" {
-  description = "Keep the current GKE dataplane and OpenTelemetry configuration during a deletion-protection-only unlock."
+  description = "During a deletion-protection-only unlock, keep the live dataplane, OpenTelemetry, cost allocation, security posture and Shielded node settings."
   type        = bool
   default     = false
   nullable    = false

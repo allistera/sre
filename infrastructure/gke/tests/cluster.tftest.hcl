@@ -92,6 +92,41 @@ run "managed_services" {
     )
     error_message = "Enable the managed Hubble relay and keep Dataplane V2 flow metrics disabled."
   }
+
+  assert {
+    condition = (
+      google_container_cluster.this.cost_management_config[0].enabled &&
+      google_container_cluster.this.security_posture_config[0].mode == "BASIC" &&
+      google_container_cluster.this.security_posture_config[0].vulnerability_mode == "VULNERABILITY_DISABLED"
+    )
+    error_message = "Enable GKE cost allocation and configuration auditing without the removed vulnerability scanning."
+  }
+
+  assert {
+    condition = (
+      google_container_node_pool.primary.node_config[0].shielded_instance_config[0].enable_secure_boot &&
+      google_container_node_pool.primary.node_config[0].shielded_instance_config[0].enable_integrity_monitoring
+    )
+    error_message = "Workers must be Shielded nodes with secure boot and integrity monitoring."
+  }
+}
+
+run "unlock_keeps_live_settings" {
+  command = plan
+
+  variables {
+    deletion_protection          = false
+    preserve_dataplane_on_unlock = true
+  }
+
+  assert {
+    condition = (
+      length(google_container_cluster.this.cost_management_config) == 0 &&
+      length(google_container_cluster.this.security_posture_config) == 0 &&
+      length(google_container_node_pool.primary.node_config[0].shielded_instance_config) == 0
+    )
+    error_message = "Unlock must not set computed blocks that could update the cluster or replace workers."
+  }
 }
 
 run "combined_upgrade_and_resize" {

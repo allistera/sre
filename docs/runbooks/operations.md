@@ -282,6 +282,8 @@ Use these optional repository variables to supply your own assumptions.
 
 Estimates use planned zones or assume three when unknown. Review usage,
 credits, tax and actual billing separately. Warnings do not cap spending.
+The bootstrap [spend budget](../../infrastructure/bootstrap/README.md#spend-budget)
+emails billing contacts about actual and forecast spend.
 The daily drift job also checks age and flags matching VPC, router and
 NAT resources if the cluster is absent, even with empty Terraform state.
 Inspect the project before acting on a name match. Unrelated resources,

@@ -1,3 +1,8 @@
+# Mock every provider configuration so tests never call Google Cloud.
+mock_provider "google" {
+  alias = "billing"
+}
+
 mock_provider "google" {
   mock_data "google_project" {
     defaults = {
@@ -45,7 +50,8 @@ override_resource {
 }
 
 variables {
-  project_id = "example-sre-project"
+  project_id      = "example-sre-project"
+  billing_account = "012345-6789AB-CDEF01"
 }
 
 run "private_state" {
@@ -89,6 +95,32 @@ run "managed_services" {
     )
     error_message = "ExternalDNS requires read-only Cloud DNS access through its Kubernetes service account."
   }
+
+  assert {
+    condition = (
+      google_billing_budget.monthly.billing_account == var.billing_account &&
+      one(google_billing_budget.monthly.budget_filter[0].projects) == "projects/123456789" &&
+      google_billing_budget.monthly.budget_filter[0].calendar_period == "MONTH" &&
+      google_billing_budget.monthly.amount[0].specified_amount[0].currency_code == "GBP" &&
+      google_billing_budget.monthly.amount[0].specified_amount[0].units == "100" &&
+      join(",", [for rule in google_billing_budget.monthly.threshold_rules :
+        "${rule.threshold_percent}:${rule.spend_basis}"
+      ]) == "0.5:CURRENT_SPEND,0.9:CURRENT_SPEND,1:CURRENT_SPEND,1:FORECASTED_SPEND" &&
+      !google_project_service.required["billingbudgets.googleapis.com"].disable_on_destroy
+    )
+    error_message = "Alert at 50%, 90% and 100% of actual spend and at 100% of forecast spend for this project only."
+  }
+}
+
+run "reject_invalid_budget" {
+  command = plan
+
+  variables {
+    billing_account    = "billingAccounts/012345-6789AB-CDEF01"
+    monthly_budget_gbp = 0
+  }
+
+  expect_failures = [var.billing_account, var.monthly_budget_gbp]
 }
 
 run "isolated_identities" {

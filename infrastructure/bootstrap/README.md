@@ -6,8 +6,9 @@ private, versioned cluster state bucket. The deployment jobs never run this
 root. Use a dedicated billing-enabled project and review the
 [cluster costs](../gke/README.md#requirements-and-costs).
 
-The bootstrap enables Cloud DNS, Certificate Manager, Secret Manager,
-Cloud Logging, Cloud Monitoring, Cloud Trace and the Telemetry API.
+The bootstrap enables the Cloud Billing Budget API, Cloud DNS, Certificate
+Manager, Secret Manager, Cloud Logging, Cloud Monitoring, Cloud Trace and
+the Telemetry API.
 Existing projects must review and apply the bootstrap plan for any missing
 APIs before the cluster rollout. No application receives project-wide
 secret access.
@@ -73,6 +74,8 @@ cp -n terraform.tfvars.example terraform.tfvars
 
 Set `project_id` in `terraform.tfvars` to the same project. Review the region
 and cluster name before creating the bucket. Keep them stable for retries.
+Set `billing_account` to the project's billing account ID and review
+`monthly_budget_gbp`.
 
 ```bash
 terraform init -input=false -lockfile=readonly
@@ -87,6 +90,22 @@ It publishes only the nine non-secret [repository variables](outputs.tf) and
 checks each one. Re-run the helper after IAM propagation if necessary. No
 service account keys or static cloud tokens are required in GitHub.
 Start with a manual [plan](../../docs/deployment.md#deploy-from-github-actions).
+
+## Spend budget
+
+The bootstrap creates a Cloud Billing budget for this project only. It
+alerts at 50%, 90% and 100% of actual monthly spend and when forecast spend
+reaches 100%. Billing account administrators and users receive the
+default emails. A budget does not cap spending.
+
+The budget counts actual charges, so it also catches disks, NAT and load
+balancers that outlive the cluster. It is separate from the plan estimate.
+Keep `MONTHLY_BUDGET_GBP` in GitHub equal to `monthly_budget_gbp`.
+
+The operator needs `roles/billing.costsManager` or Billing Account
+Administrator on the billing account. The amount is in pounds, so the
+billing account must bill in GBP. The Budget API uses this project for
+quota, so the operator also needs `serviceusage.services.use` here.
 
 ## Existing state
 

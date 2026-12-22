@@ -7,7 +7,7 @@ and policy deployment, see the [repository guide](../../README.md).
 
 Complete the [Google Cloud bootstrap](../bootstrap/README.md)
 first. It enables the APIs and owns IAM and the worker service account.
-Use Terraform 1.7 or newer and Application Default Credentials. The cluster
+Use Terraform 1.17 and Application Default Credentials. The cluster
 provisioner manages networking and GKE and must be allowed to attach the
 bootstrapped node identity.
 
@@ -19,6 +19,7 @@ across the [regional cluster](https://docs.cloud.google.com/kubernetes-engine/do
 Review `nodes_per_zone` and `machine_type` before applying. Worker VMs incur
 charges while idle. The pool uses automatic repairs and upgrades, a fixed
 node count and Workload Identity Federation for GKE.
+Workers are Shielded nodes with secure boot and integrity monitoring.
 
 Each `e2-standard-2` has two vCPUs and 8 GB of memory. The larger pool
 leaves room for managed collectors, the CSI driver and application Pods.
@@ -36,6 +37,25 @@ Check for overlap before connecting other networks.
 The [node service account](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/service-accounts)
 gets `roles/container.defaultNodeServiceAccount`. Grant repository-level read
 access separately if workloads pull private images.
+
+## Cost allocation and security posture
+
+[GKE cost allocation][cost-allocation] adds namespace and label detail,
+including the `cost-centre` label, to the Cloud Billing export. Enable a
+detailed billing export to BigQuery to query it. The setting adds no charge.
+
+The [security posture dashboard][posture] audits workload configuration
+at the Standard tier, without charge. GKE removed workload vulnerability
+scanning, so it is disabled. Kyverno checks manifests at admission, and
+the dashboard reviews running workloads.
+
+Secure boot and integrity monitoring can only be set when a pool is
+created. On a pool created before this setting, the plan replaces the
+workers, and the apply review rejects it. Destroy and recreate the cluster
+to adopt them. Unlock keeps the live settings, so teardown still works.
+
+[cost-allocation]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cost-allocations
+[posture]: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-security-posture-dashboard
 
 ## Kubernetes version
 

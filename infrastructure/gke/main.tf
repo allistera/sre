@@ -34,6 +34,23 @@ resource "google_container_cluster" "this" {
     channel = "CHANNEL_STANDARD"
   }
 
+  # Unlock omits these computed blocks to keep the live settings.
+  dynamic "cost_management_config" {
+    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    content {
+      enabled = true
+    }
+  }
+
+  # Configuration auditing only. GKE removed workload vulnerability scanning.
+  dynamic "security_posture_config" {
+    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    content {
+      mode               = "BASIC"
+      vulnerability_mode = "VULNERABILITY_DISABLED"
+    }
+  }
+
   logging_config {
     enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
   }
@@ -107,6 +124,15 @@ resource "google_container_node_pool" "primary" {
 
     workload_metadata_config {
       mode = "GKE_METADATA"
+    }
+
+    # Changing these replaces the pool, so unlock keeps the live values.
+    dynamic "shielded_instance_config" {
+      for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+      content {
+        enable_secure_boot          = true
+        enable_integrity_monitoring = true
+      }
     }
   }
 }
