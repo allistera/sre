@@ -64,7 +64,8 @@ and matching CLI checksum together. Review project permissions, extend
 Terraform state migrations.
 
 [Dependabot](.github/dependabot.yml) checks Actions and Terraform weekly
-for non-major updates. Review chart versions and CLI checksums manually.
+for non-major updates. Review chart versions, CLI checksums and Headlamp
+plugin checksums manually.
 
 [tests]: tests/policies/kyverno-test.yaml
 [templates]: platform/applications/templates/

@@ -6,6 +6,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -33,6 +34,26 @@ def upstream(work, chart, repo, version, release, values):
     return output
 
 
+HEADLAMP_PLUGINS = {"ai-assistant", "kyverno"}
+
+
+def check_headlamp_plugins(pod):
+    """Plugins come from pinned, checksum-verified releases and stay read-only."""
+    init, = pod.get("initContainers", [])
+    script = init["args"][0]
+    installs = re.findall(r"^install (\S+) (\S+) \\\n\s+([0-9a-f]{64})$", script, re.M)
+    if ("@sha256:" not in init["image"] or "sha256sum -c" not in script
+            or {name for name, _, _ in installs} != HEADLAMP_PLUGINS
+            or len(installs) != script.count("\ninstall ")
+            or not script.startswith(
+                "release=https://github.com/headlamp-k8s/plugins/releases/download\n")):
+        raise SystemExit("Install Headlamp plugins from pinned official releases with checksums")
+    mounts = {m["name"]: m for m in pod["containers"][0].get("volumeMounts", [])}
+    plugins = mounts.get("plugins", {})
+    if plugins.get("mountPath") != "/headlamp/plugins" or plugins.get("readOnly") is not True:
+        raise SystemExit("Mount the Headlamp plugins directory read-only")
+
+
 def check_headlamp(manifest):
     objects = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
     service, = (o for o in objects if o["kind"] == "Service")
@@ -50,6 +71,7 @@ def check_headlamp(manifest):
     if (pod["serviceAccountName"] != "headlamp"
             or any("unsafe-use-service-account-token" in arg for arg in pod["containers"][0]["args"])):
         raise SystemExit("Headlamp must require user authentication and run as its own service account")
+    check_headlamp_plugins(pod)
     roles = {"headlamp-viewer": "view", "headlamp-admin": "cluster-admin"}
     if len(bindings) != len(roles):
         raise SystemExit("Expected only the Headlamp viewer and admin bindings")
