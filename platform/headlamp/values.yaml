@@ -27,7 +27,7 @@ extraManifests:
         matchLabels:
           app.kubernetes.io/instance: headlamp
       policyTypes: [Ingress]
-  # The UI Pod never runs as the viewer. Operators request short-lived tokens.
+  # Keep both login identities separate from the dashboard Pod.
   - |
     apiVersion: v1
     kind: ServiceAccount
@@ -47,4 +47,24 @@ extraManifests:
     subjects:
       - kind: ServiceAccount
         name: headlamp-viewer
+        namespace: headlamp
+  - |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: headlamp-admin
+      namespace: headlamp
+    automountServiceAccountToken: false
+  - |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: headlamp-admin
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: cluster-admin
+    subjects:
+      - kind: ServiceAccount
+        name: headlamp-admin
         namespace: headlamp

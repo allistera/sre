@@ -95,11 +95,20 @@ copy a short-lived viewer token without printing it.
 kubectl -n headlamp create token headlamp-viewer --duration=1h | pbcopy
 ```
 
-Paste the token into the login form and clear the clipboard with
-`pbcopy </dev/null`. Request a new token when it expires. The viewer has
-the Kubernetes `view` role across namespaces and can read workloads and
-logs. It cannot read Secrets, list nodes or modify workloads. The Headlamp
-server uses a separate service account without the viewer binding.
+The viewer can read workloads and logs across namespaces. It cannot read
+Secrets, list nodes or modify workloads. For administrative work, sign
+out of the viewer session and request a separate 15-minute token.
+
+```sh
+kubectl -n headlamp create token headlamp-admin --duration=15m | pbcopy
+```
+
+Paste the selected token into the login form and clear the clipboard
+with `pbcopy </dev/null`. The `headlamp-admin` account has full
+`cluster-admin` access, including Secrets and deletion in all namespaces.
+The binding persists after the token expires. Restrict who can request
+tokens or deploy workloads in `headlamp`. The dashboard Pod uses a
+separate service account with neither binding.
 
 Sign out and stop the port-forward with Ctrl+C when finished.
 

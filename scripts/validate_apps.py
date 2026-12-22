@@ -38,7 +38,7 @@ def check_headlamp(manifest):
     service, = (o for o in objects if o["kind"] == "Service")
     deployment, = (o for o in objects if o["kind"] == "Deployment")
     policy, = (o for o in objects if o["kind"] == "NetworkPolicy")
-    binding, = (o for o in objects if o["kind"] == "ClusterRoleBinding")
+    bindings = [o for o in objects if o["kind"] in {"ClusterRoleBinding", "RoleBinding"}]
     template = deployment["spec"]["template"]
     pod = template["spec"]
     selector = policy["spec"]["podSelector"]["matchLabels"]
@@ -47,11 +47,20 @@ def check_headlamp(manifest):
             or not selector.items() <= template["metadata"]["labels"].items()
             or "Ingress" not in policy["spec"]["policyTypes"] or policy["spec"].get("ingress")):
         raise SystemExit("Headlamp must stay private and accept only port-forwarded access")
-    viewer = {"kind": "ServiceAccount", "name": "headlamp-viewer", "namespace": "headlamp"}
     if (pod["serviceAccountName"] != "headlamp"
-            or any("unsafe-use-service-account-token" in arg for arg in pod["containers"][0]["args"])
-            or binding["roleRef"]["name"] != "view" or binding["subjects"] != [viewer]):
-        raise SystemExit("Only the separate Headlamp viewer may receive the view binding")
+            or any("unsafe-use-service-account-token" in arg for arg in pod["containers"][0]["args"])):
+        raise SystemExit("Headlamp must require user authentication and run as its own service account")
+    roles = {"headlamp-viewer": "view", "headlamp-admin": "cluster-admin"}
+    if len(bindings) != len(roles):
+        raise SystemExit("Expected only the Headlamp viewer and admin bindings")
+    for name, role in roles.items():
+        account, = (o for o in objects if o["kind"] == "ServiceAccount" and o["metadata"]["name"] == name)
+        binding, = (o for o in bindings if o["metadata"]["name"] == name)
+        subject = {"kind": "ServiceAccount", "name": name, "namespace": "headlamp"}
+        if (account["metadata"]["namespace"] != "headlamp" or account.get("automountServiceAccountToken") is not False
+                or binding["kind"] != "ClusterRoleBinding" or binding["roleRef"]["name"] != role
+                or binding["subjects"] != [subject]):
+            raise SystemExit(f"Bind {role} only to {name} and disable automatic token mounting")
 
 
 def check_kyverno(work, manifest):
