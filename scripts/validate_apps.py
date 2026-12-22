@@ -240,7 +240,8 @@ def validate(work):
     subprocess.run(["kubeconform", "-strict", "-summary", "-kubernetes-version",
                     KUBERNETES, "-schema-location", str(work / "{{.ResourceKind}}.json"),
                     "-schema-location", "default", argo, *manifests.values(), "policies", "observability",
-                    "sample", argocd / "projects.yaml", root, children], check=True)
+                    "sample", DEPLOYMENTS / "hubble-ui" / "ui.yaml",
+                    argocd / "projects.yaml", root, children], check=True)
 
 
 if __name__ == "__main__":

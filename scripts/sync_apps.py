@@ -73,6 +73,18 @@ def ensure_grafana_admin():
                        text=True, capture_output=True, check=True)
 
 
+def start_hubble_ui():
+    kubectl = ["kubectl", "-n", "gke-managed-dpv2-observability"]
+    subprocess.run([*kubectl, "wait", "--for=create", "deployment/hubble-relay",
+                    "--timeout=10m"], check=True)
+    subprocess.run([*kubectl, "rollout", "status", "deployment/hubble-relay",
+                    "--timeout=5m"], check=True)
+    subprocess.run([*kubectl, "apply", "--server-side", "-f", "platform/hubble-ui/ui.yaml"],
+                   check=True)
+    subprocess.run([*kubectl, "rollout", "status", "deployment/hubble-ui",
+                    "--timeout=5m"], check=True)
+
+
 def start_monitoring():
     ensure_grafana_admin()
     sync("monitoring")
@@ -134,6 +146,7 @@ def deploy(phase, revision, policies=Path("policies"), observability=Path("obser
         subprocess.run(["kubectl", "-n", "default", "get", "networkpolicy/sample-default-deny",
                         "networkpolicy/sample-monitoring", "networkpolicy/sample-synthetic", "-o", "name"], check=True)
     elif phase == "observability":
+        start_hubble_ui()
         start_monitoring()
         # Avoid charging a fresh deployment's startup against the sample SLOs.
         sync_manifests("observability", alert_files, "!monitoring.coreos.com:PrometheusRule:sample-slos")
