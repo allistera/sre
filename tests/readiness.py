@@ -68,16 +68,20 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(job["needs"], "apply-cluster")
         self.assertEqual(job["environment"], "kubernetes-deployer")
         steps = [step for step in job["steps"] if " — " in step.get("name", "")]
-        self.assertEqual([step["name"].split()[0] for step in steps], list("1223456"))
+        self.assertEqual([step["name"].split()[0] for step in steps], list("12234556"))
         for step, required in zip(steps, [
                 "daemonset/anetd", "helm upgrade --install argocd", "sync_apps.py automation",
                 "sync_apps.py security", "helm upgrade --install external-dns",
-                "sync_apps.py observability", "sync_apps.py reliability"]):
+                "sync_apps.py observability", "helm upgrade --install headlamp headlamp",
+                "sync_apps.py reliability"]):
             self.assertIn(required, step["run"])
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("if", step)
         self.assertIn("secrets-store-gke.csi.k8s.io", steps[3]["run"])
         self.assertIn("service/opentelemetry-collector", steps[5]["run"])
+        self.assertEqual(steps[6]["working-directory"], "platform/headlamp")
+        self.assertIn('--version "$(cat chart-version)" --values values.yaml', steps[6]["run"])
+        self.assertIn("--namespace headlamp --create-namespace --wait", steps[6]["run"])
 
     def test_active_scaling_and_disruption_headroom(self):
         active = {"status": {"conditions": [{"type": "ScalingActive", "status": "True"}]}}

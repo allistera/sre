@@ -30,7 +30,8 @@ flowchart TD
 2. Complete the [one-time bootstrap](infrastructure/bootstrap/README.md).
 3. Follow the [deployment guide](docs/deployment.md) to preview the plan,
    approve a rollout, inspect the result or tear down the cluster.
-4. [Open Grafana](docs/runbooks/operations.md#inspect-metrics-and-dashboards)
+4. Open [Headlamp](docs/runbooks/operations.md#open-headlamp) or
+   [Grafana](docs/runbooks/operations.md#inspect-metrics-and-dashboards)
    using a local port forward.
 
 Pull requests and pushes to `main` only run checks. To validate a change

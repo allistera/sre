@@ -33,6 +33,36 @@ def upstream(work, chart, repo, version, release, values):
     return output
 
 
+def check_headlamp(manifest):
+    objects = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
+    service, = (o for o in objects if o["kind"] == "Service")
+    deployment, = (o for o in objects if o["kind"] == "Deployment")
+    policy, = (o for o in objects if o["kind"] == "NetworkPolicy")
+    bindings = [o for o in objects if o["kind"] in {"ClusterRoleBinding", "RoleBinding"}]
+    template = deployment["spec"]["template"]
+    pod = template["spec"]
+    selector = policy["spec"]["podSelector"]["matchLabels"]
+    if (service["spec"]["type"] != "ClusterIP"
+            or any(o["kind"] in {"Ingress", "HTTPRoute", "Secret"} for o in objects)
+            or not selector.items() <= template["metadata"]["labels"].items()
+            or "Ingress" not in policy["spec"]["policyTypes"] or policy["spec"].get("ingress")):
+        raise SystemExit("Headlamp must stay private and accept only port-forwarded access")
+    if (pod["serviceAccountName"] != "headlamp"
+            or any("unsafe-use-service-account-token" in arg for arg in pod["containers"][0]["args"])):
+        raise SystemExit("Headlamp must require user authentication and run as its own service account")
+    roles = {"headlamp-viewer": "view", "headlamp-admin": "cluster-admin"}
+    if len(bindings) != len(roles):
+        raise SystemExit("Expected only the Headlamp viewer and admin bindings")
+    for name, role in roles.items():
+        account, = (o for o in objects if o["kind"] == "ServiceAccount" and o["metadata"]["name"] == name)
+        binding, = (o for o in bindings if o["metadata"]["name"] == name)
+        subject = {"kind": "ServiceAccount", "name": name, "namespace": "headlamp"}
+        if (account["metadata"]["namespace"] != "headlamp" or account.get("automountServiceAccountToken") is not False
+                or binding["kind"] != "ClusterRoleBinding" or binding["roleRef"]["name"] != role
+                or binding["subjects"] != [subject]):
+            raise SystemExit(f"Bind {role} only to {name} and disable automatic token mounting")
+
+
 def check_kyverno(work, manifest):
     resources = [o for o in yaml.safe_load_all(manifest.read_text()) if o]
     crd = next(o for o in resources
@@ -199,6 +229,11 @@ def validate(work):
             or not {"--dry-run", "--source=gateway-httproute", "--provider=google"} <= set(args)):
         raise SystemExit("ExternalDNS must preview HTTPRoute records using Cloud DNS")
 
+    headlamp = DEPLOYMENTS / "headlamp"
+    manifests["headlamp"] = upstream(
+        work, "headlamp", "https://kubernetes-sigs.github.io/headlamp/",
+        (headlamp / "chart-version").read_text().strip(), "headlamp", headlamp / "values.yaml")
+    check_headlamp(manifests["headlamp"])
     check_kyverno(work, manifests["kyverno"])
     dashboard_source = apps["monitoring"]["sources"][1]
     if dashboard_source.get("path") != "dashboards":
@@ -253,6 +288,7 @@ if __name__ == "__main__":
         validate(work)
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
-            for name in ("root", "children", "argocd", "kyverno", "monitoring", "dashboards", "external-dns"):
+            for name in ("root", "children", "argocd", "kyverno", "monitoring",
+                         "dashboards", "external-dns", "headlamp"):
                 manifest = work / f"{name}.yaml"
                 (args.output / manifest.name).write_bytes(manifest.read_bytes())
