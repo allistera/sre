@@ -147,6 +147,24 @@ to confirm the cluster no longer needs replacement.
 [dpv2]: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2
 [migrate]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/migrate-dataplane-v2
 
+### Inspect network flows with Hubble
+
+Terraform enables the [GKE-managed Hubble relay][hubble] for live flows.
+The separate Dataplane V2 metrics export stays disabled. After connecting
+to the cluster, use the bundled CLI to check that all workers are connected
+and inspect recent traffic in the sample namespace.
+
+```sh
+kubectl -n gke-managed-dpv2-observability exec deployment/hubble-relay \
+  -c hubble-cli -- hubble status
+kubectl -n gke-managed-dpv2-observability exec deployment/hubble-relay \
+  -c hubble-cli -- hubble observe --namespace default --last 20
+```
+
+Use `--follow` to stream flows. Keep workload names and addresses private.
+
+[hubble]: https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-dpv2-observability
+
 ## Provision locally
 
 For an existing GitHub Actions cluster, [connect to its shared state](#teardown)

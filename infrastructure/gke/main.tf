@@ -47,6 +47,15 @@ resource "google_container_cluster" "this" {
     managed_prometheus {
       enabled = true
     }
+
+    # Omit this computed block on unlock to preserve the live relay setting.
+    dynamic "advanced_datapath_observability_config" {
+      for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+      content {
+        enable_relay   = true
+        enable_metrics = false
+      }
+    }
   }
 
   ip_allocation_policy {
