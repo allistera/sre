@@ -78,6 +78,28 @@ history in Grafana uses reported pass, fail and error results. Kubernetes
 defaults, delayed scans and missing reports can change these scores.
 Compare the full policy list with the report before treating it as complete.
 
+## Inspect network flows
+
+After you [connect to the cluster][connect], forward the Hubble UI to
+your machine. Keep this command running while you use the UI.
+
+```sh
+kubectl -n gke-managed-dpv2-observability port-forward \
+  --address 127.0.0.1 service/hubble-ui 16100:80
+```
+
+Open [Hubble UI](http://127.0.0.1:16100) and select `default` to see
+the sample service map and live flows. The UI has no login. Keep it on
+loopback and stop the forward with Ctrl+C when finished. A NetworkPolicy
+blocks ingress from other Pods. The backend uses GKE's relay client
+certificate and can list and watch namespaces.
+
+If the map stays empty, check the [relay and recent flows][relay] and
+wait for the next sample probe. Restart the UI Deployment after changing
+the nginx ConfigMap so nginx reloads its configuration.
+
+[relay]: ../../infrastructure/gke/README.md#inspect-network-flows-with-hubble
+
 ## Inspect metrics and dashboards
 
 After an approved deployment, [connect to the cluster][connect]. Grafana

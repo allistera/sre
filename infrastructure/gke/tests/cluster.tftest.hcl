@@ -84,6 +84,14 @@ run "managed_services" {
     )
     error_message = "Require Secret Manager, Gateway API, logs, metrics, managed Prometheus and OpenTelemetry."
   }
+
+  assert {
+    condition = (
+      google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_relay &&
+      !google_container_cluster.this.monitoring_config[0].advanced_datapath_observability_config[0].enable_metrics
+    )
+    error_message = "Enable the managed Hubble relay and keep Dataplane V2 flow metrics disabled."
+  }
 }
 
 run "combined_upgrade_and_resize" {

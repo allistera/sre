@@ -50,6 +50,16 @@ class ApplicationDeploymentTest(unittest.TestCase):
                          "deployment/monitoring-grafana", "prometheus.monitoring.coreos.com/monitoring"):
             self.assertTrue(any(required in cmd for cmd in commands), required)
 
+    def test_hubble_ui_waits_for_managed_relay(self, run):
+        deploy("observability", self.revision, self.policies, self.alerts, self.sample)
+        kubectl = ["kubectl", "-n", "gke-managed-dpv2-observability"]
+        self.assertEqual([call.args[0] for call in run.call_args_list[:4]], [
+            [*kubectl, "wait", "--for=create", "deployment/hubble-relay", "--timeout=10m"],
+            [*kubectl, "rollout", "status", "deployment/hubble-relay", "--timeout=5m"],
+            [*kubectl, "apply", "--server-side", "-f", "platform/hubble-ui/ui.yaml"],
+            [*kubectl, "rollout", "status", "deployment/hubble-ui", "--timeout=5m"],
+        ])
+
     @patch("sync_apps.secrets.token_urlsafe", return_value="test-only")
     def test_create_grafana_login_once(self, generate, run):
         run.return_value.stdout = b""
@@ -113,6 +123,7 @@ class ApplicationDeploymentTest(unittest.TestCase):
         for failure, blocked in [
             ("kyverno", "policies"), ("deployment/kyverno-admission-controller", "policies"),
             (str(policy), "policies"), (str(self.network), "monitoring"),
+            ("deployment/hubble-relay", "monitoring"), ("deployment/hubble-ui", "monitoring"),
             ("sre-grafana-admin", "observability"), ("monitoring", "observability"),
             ("crd/prometheusrules.monitoring.coreos.com", "observability"),
             ("deployment/monitoring-operator", "observability"),
