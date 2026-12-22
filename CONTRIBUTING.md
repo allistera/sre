@@ -9,7 +9,9 @@ Use GNU Make, Bash, Git, Go, Python 3, pipx, jq and Node.js 24 with npm.
 Match the [CI tool versions](scripts/install_tools.sh) for Helm 4.3.3,
 kubeconform 0.8.0, Kyverno CLI 1.20.0 and promtool 3.17.0. Use Terraform
 1.17.3 and TFLint 0.66.0. The installer targets Linux x86-64 GitHub runners.
-The Makefile pins actionlint, yamllint and markdownlint-cli2.
+The Makefile pins actionlint, zizmor, yamllint, ShellCheck, Ruff and
+markdownlint-cli2. [Ruff](ruff.toml) and [zizmor](.github/zizmor.yml)
+read their rules from the repository.
 
 Run from a clean checkout. The checks download dependencies and schemas.
 They need no cloud credentials. Keep state, plans and variable overrides

@@ -49,7 +49,7 @@ def evaluate(policies, resources):
         (root / "policies.yaml").write_text(yaml.safe_dump_all(
             yaml.safe_load(p.read_text()) for p, _ in policies.values()))
         result = subprocess.run(["kyverno", "test", folder, "--require-tests", "-o", "json"],
-                                text=True, capture_output=True, timeout=120)
+                                check=False, text=True, capture_output=True, timeout=120)
     return read_results(result, expected)
 
 
