@@ -53,7 +53,10 @@ for the operator, exporter, Grafana and Prometheus. Platform alerts load
 first. The sample SLOs join them after the sample is healthy. Server-side
 dry runs precede manifest syncs. The final checks require all five
 children and the root to be healthy and synced.
-Automatic sync, self-healing and pruning are disabled.
+Automatic sync, self-healing and pruning are disabled. Automatic sync
+would apply children as soon as the root creates them, bypassing the
+Kyverno CRD wait, the Grafana Secret and the dry runs. The `ArgoOutOfSync`
+alert reports manual changes instead.
 
 ## Runtime details
 
