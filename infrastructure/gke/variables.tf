@@ -88,7 +88,7 @@ variable "enable_secret_manager" {
   nullable    = false
 }
 
-variable "preserve_dataplane_on_unlock" {
+variable "preserve_live_cluster_config" {
   description = "During a deletion-protection-only unlock, keep the live dataplane, OpenTelemetry, cost allocation, security posture and Shielded node settings."
   type        = bool
   default     = false

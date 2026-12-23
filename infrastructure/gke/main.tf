@@ -16,7 +16,7 @@ resource "google_container_cluster" "this" {
   networking_mode = "VPC_NATIVE"
 
   # Leave this computed field unset during unlock to preserve legacy clusters.
-  datapath_provider = var.preserve_dataplane_on_unlock ? null : "ADVANCED_DATAPATH"
+  datapath_provider = var.preserve_live_cluster_config ? null : "ADVANCED_DATAPATH"
 
   secret_manager_config {
     enabled = var.enable_secret_manager
@@ -24,7 +24,7 @@ resource "google_container_cluster" "this" {
 
   # Like the dataplane, the provider retains this computed block if omitted.
   dynamic "managed_opentelemetry_config" {
-    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    for_each = var.preserve_live_cluster_config ? [] : [true]
     content {
       scope = "COLLECTION_AND_INSTRUMENTATION_COMPONENTS"
     }
@@ -36,7 +36,7 @@ resource "google_container_cluster" "this" {
 
   # Unlock omits these computed blocks to keep the live settings.
   dynamic "cost_management_config" {
-    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    for_each = var.preserve_live_cluster_config ? [] : [true]
     content {
       enabled = true
     }
@@ -44,7 +44,7 @@ resource "google_container_cluster" "this" {
 
   # Configuration auditing only. GKE removed workload vulnerability scanning.
   dynamic "security_posture_config" {
-    for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+    for_each = var.preserve_live_cluster_config ? [] : [true]
     content {
       mode               = "BASIC"
       vulnerability_mode = "VULNERABILITY_DISABLED"
@@ -58,7 +58,7 @@ resource "google_container_cluster" "this" {
   monitoring_config {
     enable_components = [
       "SYSTEM_COMPONENTS", "STORAGE", "HPA", "POD", "DAEMONSET", "DEPLOYMENT",
-      "STATEFULSET", "CADVISOR", "KUBELET", "DCGM", "JOBSET",
+      "STATEFULSET", "CADVISOR", "KUBELET", "JOBSET",
     ]
 
     managed_prometheus {
@@ -67,7 +67,7 @@ resource "google_container_cluster" "this" {
 
     # Omit this computed block on unlock to preserve the live relay setting.
     dynamic "advanced_datapath_observability_config" {
-      for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+      for_each = var.preserve_live_cluster_config ? [] : [true]
       content {
         enable_relay   = true
         enable_metrics = false
@@ -128,7 +128,7 @@ resource "google_container_node_pool" "primary" {
 
     # Changing these replaces the pool, so unlock keeps the live values.
     dynamic "shielded_instance_config" {
-      for_each = var.preserve_dataplane_on_unlock ? [] : [true]
+      for_each = var.preserve_live_cluster_config ? [] : [true]
       content {
         enable_secure_boot          = true
         enable_integrity_monitoring = true

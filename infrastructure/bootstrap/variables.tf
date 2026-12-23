@@ -55,3 +55,39 @@ variable "monthly_budget_gbp" {
     error_message = "Use a whole number of pounds of at least 1."
   }
 }
+
+variable "github_repository" {
+  type        = string
+  nullable    = false
+  description = "GitHub repository allowed to federate with Google Cloud."
+  default     = "allistera/sre"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
+    error_message = "Use the owner/repository format."
+  }
+}
+
+variable "github_owner_id" {
+  type        = string
+  nullable    = false
+  description = "Numeric GitHub owner and authorized dispatcher actor ID."
+  default     = "80728"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "Provide a numeric GitHub owner ID."
+  }
+}
+
+variable "github_repository_id" {
+  type        = string
+  nullable    = false
+  description = "Numeric GitHub repository ID pinned in the OIDC trust condition."
+  default     = "1503518526"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "Provide a numeric GitHub repository ID."
+  }
+}

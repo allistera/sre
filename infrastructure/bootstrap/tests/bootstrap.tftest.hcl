@@ -62,10 +62,14 @@ run "private_state" {
       google_storage_bucket.state.public_access_prevention == "enforced" &&
       google_storage_bucket.state.uniform_bucket_level_access &&
       google_storage_bucket.state.versioning[0].enabled &&
+      one(google_storage_bucket.state.lifecycle_rule[0].action).type == "Delete" &&
+      one(google_storage_bucket.state.lifecycle_rule[0].condition).days_since_noncurrent_time == 90 &&
+      one(google_storage_bucket.state.lifecycle_rule[0].condition).num_newer_versions == 10 &&
+      one(google_storage_bucket.state.lifecycle_rule[0].condition).with_state == "ARCHIVED" &&
       !google_storage_bucket.state.force_destroy &&
       google_storage_bucket.state.deletion_policy == "PREVENT"
     )
-    error_message = "The state bucket must be private, protected and versioned."
+    error_message = "The state bucket must be private, protected, versioned and expire old noncurrent versions."
   }
 
   assert {

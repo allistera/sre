@@ -261,7 +261,7 @@ terraform init -backend-config="bucket=$TF_STATE_BUCKET" \
 ```
 
 Use matching project, region and cluster name values in `terraform.tfvars`.
-Set `deletion_protection = false` and `preserve_dataplane_on_unlock = true`
+Set `deletion_protection = false` and `preserve_live_cluster_config = true`
 for the unlock plan only. Match `machine_type` and `enable_secret_manager`
 to the deployed settings. Use the recorded `min_master_version` for
 `kubernetes_version`, or `""` if unset. Leave `upgrade_workers` false.

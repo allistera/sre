@@ -38,6 +38,17 @@ resource "google_storage_bucket" "state" {
     enabled = true
   }
 
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = 90
+      num_newer_versions         = 10
+      with_state                 = "ARCHIVED"
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
   lifecycle {
     prevent_destroy = true
   }
