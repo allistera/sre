@@ -58,7 +58,7 @@ def nodes_ready(nodes):
 
 
 def apps_ready(apps):
-    expected = {"sre", "sample", "policies", "kyverno", "monitoring", "observability"}
+    expected = {"sre", "sample", "policies", "kyverno", "monitoring", "observability", "hubble-ui"}
     return expected <= {a["metadata"]["name"] for a in apps} and all(
         a.get("status", {}).get("sync", {}).get("status") == "Synced" and
         a.get("status", {}).get("health", {}).get("status") == "Healthy" for a in apps)

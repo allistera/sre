@@ -21,11 +21,11 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 
   # Only this workflow on main may exchange tokens. Schedules can only plan.
   attribute_condition = <<-CEL
-    assertion.repository_owner_id == '80728' &&
-    assertion.repository_id == '1503518526' &&
+    assertion.repository_owner_id == '${var.github_owner_id}' &&
+    assertion.repository_id == '${var.github_repository_id}' &&
     assertion.ref == 'refs/heads/main' &&
-    assertion.workflow_ref == 'allistera/sre/.github/workflows/kubernetes-deployment.yml@refs/heads/main' &&
-    ((assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '80728') ||
+    assertion.workflow_ref == '${var.github_repository}/.github/workflows/kubernetes-deployment.yml@refs/heads/main' &&
+    ((assertion.event_name == 'workflow_dispatch' && assertion.actor_id == '${var.github_owner_id}') ||
      (assertion.event_name == 'schedule' && assertion.environment == 'terraform-plan'))
   CEL
 }

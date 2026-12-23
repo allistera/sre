@@ -79,8 +79,7 @@ def start_hubble_ui():
                     "--timeout=10m"], check=True)
     subprocess.run([*kubectl, "rollout", "status", "deployment/hubble-relay",
                     "--timeout=5m"], check=True)
-    subprocess.run([*kubectl, "apply", "--server-side", "-f", "platform/hubble-ui/ui.yaml"],
-                   check=True)
+    sync("hubble-ui")
     subprocess.run([*kubectl, "rollout", "status", "deployment/hubble-ui",
                     "--timeout=5m"], check=True)
 

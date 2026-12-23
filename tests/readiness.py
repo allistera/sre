@@ -4,6 +4,7 @@
 """Exercise report gates and negative rollout paths without cluster access."""
 
 import json
+import re
 import socket
 import sys
 import unittest
@@ -147,6 +148,48 @@ class ReadinessTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             report(*args, 80, set())
 
+    def test_scorecard_matches_workload_readiness_rules(self):
+        rules = yaml.safe_load(Path("observability/alerts/workload-readiness.yaml").read_text())
+        entries = rules["spec"]["groups"][0]["rules"]
+        categories = {}
+        weights = {}
+        for entry in entries:
+            if entry.get("record") != "sre:readiness_points":
+                continue
+            category = entry["labels"]["category"]
+            match = re.search(r'policy=~"([^"]+)"}\s*\)\s*\*\s*(\d+)', entry["expr"])
+            self.assertIsNotNone(match, f"Could not parse readiness rule for {category}")
+            categories[category] = set(match.group(1).split("|"))
+            weights[category] = int(match.group(2))
+        self.assertEqual(weights, WEIGHTS)
+        for category in WEIGHTS:
+            expected = {
+                yaml.safe_load(path.read_text())["metadata"]["name"]
+                for path in Path("policies", category).glob("*.yaml")
+                if yaml.safe_load(path.read_text())["kind"] == "ValidatingPolicy"
+                and any(r["resources"] and any(
+                    k in ("deployments", "statefulsets", "pods") for k in r["resources"]
+                ) for r in yaml.safe_load(path.read_text())["spec"]["matchConstraints"]["resourceRules"])
+                and yaml.safe_load(path.read_text())["metadata"]["name"]
+                not in {"require-ingress-tls", "restrict-service-exposure",
+                        "validate-hpa", "validate-pdb", "validate-resource-quota"}
+            }
+            self.assertEqual(categories[category], expected, f"Drift in {category} policies")
+
+    def test_worker_hours_matches_scrape_interval(self):
+        values = yaml.safe_load(Path("platform/prometheus/values.yaml").read_text())
+        interval = values["prometheus"]["prometheusSpec"]["scrapeInterval"]
+        self.assertTrue(interval.endswith("s"), interval)
+        seconds = int(interval[:-1])
+        rules = yaml.safe_load(Path("observability/alerts/resource-usage.yaml").read_text())
+        worker_rule = next(
+            r for r in rules["spec"]["groups"][0]["rules"]
+            if r.get("record") == "sre:worker_hours:30d"
+        )
+        match = re.search(r"/\s*(\d+)\s*$", worker_rule["expr"].strip())
+        self.assertIsNotNone(match)
+        self.assertEqual(int(match.group(1)), 3600 // seconds)
+
     def test_require_all_apps_and_nodes(self):
         self.assertFalse(nodes_ready([]))
         node = {"status": {"conditions": [{"type": "Ready", "status": "True"}]}}
@@ -154,7 +197,7 @@ class ReadinessTest(unittest.TestCase):
         self.assertFalse(nodes_ready([node, {"status": {}}]))
         apps = [{"metadata": {"name": name}, "status": {
             "sync": {"status": "Synced"}, "health": {"status": "Healthy"}}}
-            for name in ("sre", "sample", "policies", "kyverno", "monitoring", "observability")]
+            for name in ("sre", "sample", "policies", "kyverno", "monitoring", "observability", "hubble-ui")]
         self.assertTrue(apps_ready(apps))
         self.assertFalse(apps_ready(apps[:-1]))
         apps[0]["status"]["health"]["status"] = "Degraded"

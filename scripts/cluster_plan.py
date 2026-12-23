@@ -131,7 +131,7 @@ def unlock_options():
     return [f"-var=machine_type={configs[0]['machine_type']}",
             f"-var=enable_secret_manager={json.dumps(enabled)}",
             f"-var=kubernetes_version={values[CLUSTER].get('min_master_version') or ''}",
-            "-var=preserve_dataplane_on_unlock=true"]
+            "-var=preserve_live_cluster_config=true"]
 
 
 def version_key(version):

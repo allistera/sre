@@ -13,7 +13,7 @@ spec:
       rules:
         - record: sre:sample_available
           expr: >-
-            max(up{service="sample",namespace="default"}) or vector(0)
+            avg(up{service="sample",namespace="default"}) or vector(0)
         - record: sre:burn_rate:5m
           expr: >-
             (1 - avg_over_time(sre:sample_available[5m])) / 0.001
@@ -112,6 +112,16 @@ spec:
         - record: sre:error_budget_remaining:ratio
           expr: >-
             1 - sre:burn_rate:30d
+        - alert: SampleTelemetryMissing
+          expr: >-
+            absent(sample_requests_total{service="sample"}) or
+            absent(sre_policy{workload="sample",resource_kind="Deployment"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: >-
+              Expected sample request or policy telemetry is missing.
         - alert: SampleSyntheticStale
           expr: >-
             time() - (max(kube_cronjob_status_last_successful_time{

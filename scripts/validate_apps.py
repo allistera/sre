@@ -226,6 +226,9 @@ def validate(work):
         child = apps[name]["source"]
         if child["path"] != name or child["targetRevision"] != revision:
             raise SystemExit(f"{name} must deploy its own directory at the reviewed revision")
+    hubble = apps["hubble-ui"]["source"]
+    if hubble["path"] != "platform/hubble-ui" or hubble["targetRevision"] != revision:
+        raise SystemExit("hubble-ui must deploy platform/hubble-ui at the reviewed revision")
     if source["targetRevision"] != revision:
         raise SystemExit("Every Git source must pin the same revision")
     argo = upstream(work, "argo-cd", "https://argoproj.github.io/argo-helm",

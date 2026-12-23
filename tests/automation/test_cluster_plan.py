@@ -199,7 +199,7 @@ class PlanExecutionTest(unittest.TestCase):
                 self.assertIn("-var=enable_secret_manager=false", args)
                 self.assertIn("-var=kubernetes_version=", args)
                 self.assertNotIn("-var=upgrade_workers=true", args)
-                self.assertIn("-var=preserve_dataplane_on_unlock=true", args)
+                self.assertIn("-var=preserve_live_cluster_config=true", args)
                 self.assertFalse(any(arg.startswith("-target") for arg in args))
 
     def test_unlock_after_managed_services_rollout(self):

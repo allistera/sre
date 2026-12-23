@@ -80,7 +80,10 @@ run "managed_services" {
       google_container_cluster.this.gateway_api_config[0].channel == "CHANNEL_STANDARD" &&
       google_container_cluster.this.logging_config[0].enable_components == toset(["SYSTEM_COMPONENTS", "WORKLOADS"]) &&
       contains(google_container_cluster.this.monitoring_config[0].enable_components, "SYSTEM_COMPONENTS") &&
-      google_container_cluster.this.monitoring_config[0].managed_prometheus[0].enabled
+      !contains(google_container_cluster.this.monitoring_config[0].enable_components, "DCGM") &&
+      google_container_cluster.this.monitoring_config[0].managed_prometheus[0].enabled &&
+      google_compute_router_nat.this.log_config[0].enable &&
+      google_compute_router_nat.this.log_config[0].filter == "ERRORS_ONLY"
     )
     error_message = "Require Secret Manager, Gateway API, logs, metrics, managed Prometheus and OpenTelemetry."
   }
@@ -116,7 +119,7 @@ run "unlock_keeps_live_settings" {
 
   variables {
     deletion_protection          = false
-    preserve_dataplane_on_unlock = true
+    preserve_live_cluster_config = true
   }
 
   assert {

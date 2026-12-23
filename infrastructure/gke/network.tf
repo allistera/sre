@@ -42,4 +42,9 @@ resource "google_compute_router_nat" "this" {
     name                    = google_compute_subnetwork.this.self_link
     source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
   }
+
+  log_config {
+    enable = true
+    filter = "ERRORS_ONLY"
+  }
 }
