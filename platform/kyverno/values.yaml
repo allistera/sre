@@ -7,6 +7,9 @@ admissionController:
     resources:
       requests:
         cpu: 40m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
   webhookServer:
     port: 10250
   # The chart defaults probes to 9443 even when the server port changes.

@@ -15,6 +15,8 @@ grafana:
     requests:
       cpu: 50m
       memory: 128Mi
+    limits:
+      memory: 512Mi
   testFramework:
     enabled: false
   # Mount only the reviewed configuration. No Kubernetes API access needed.
@@ -62,6 +64,8 @@ alertmanager:
       requests:
         cpu: 10m
         memory: 32Mi
+      limits:
+        memory: 128Mi
 nodeExporter:
   enabled: false
 
@@ -99,6 +103,8 @@ kube-state-metrics:
     requests:
       cpu: 25m
       memory: 64Mi
+    limits:
+      memory: 256Mi
   rbac:
     extraRules:
       - apiGroups: [argoproj.io]
@@ -164,6 +170,8 @@ prometheusOperator:
     requests:
       cpu: 50m
       memory: 128Mi
+    limits:
+      memory: 256Mi
 
 prometheus:
   serviceAccount:
@@ -176,6 +184,8 @@ prometheus:
       requests:
         cpu: 100m
         memory: 384Mi
+      limits:
+        memory: 1536Mi
     ruleNamespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: default

@@ -27,7 +27,7 @@ exchanges GitHub OIDC credentials for its own Google identity.
 ## Cluster applications
 
 Helm manages Argo CD. The [root Application](../platform/argocd/root.yaml)
-uses the [App of Apps pattern][apps] to create five children.
+uses the [App of Apps pattern][apps] to create six children.
 All Git sources pin the dispatched commit. Upstream charts pin a version.
 The [projects](../platform/argocd/projects.yaml) restrict repositories,
 resource kinds and destinations.
@@ -38,6 +38,7 @@ resource kinds and destinations.
 | `policies` | [Policies](../policies/) | Audit workloads |
 | `monitoring` | [Stack][prom] and [dashboards](../dashboards/) | Prometheus and Grafana |
 | `observability` | [Alerts](../observability/alerts/) | Evaluate metrics |
+| `hubble-ui` | [Hubble UI](../platform/hubble-ui/ui.yaml) | Flow visualization |
 | `sample` | [Sample](../sample/) | Exercise the rollout and audit checks |
 
 The [sync script](../scripts/sync_apps.py) installs the projects and root
@@ -51,7 +52,7 @@ application throughout.
 Monitoring creates the Grafana admin Secret only when missing and waits
 for the operator, exporter, Grafana and Prometheus. Platform alerts load
 first. The sample SLOs join them after the sample is healthy. Server-side
-dry runs precede manifest syncs. The final checks require all five
+dry runs precede manifest syncs. The final checks require all six
 children and the root to be healthy and synced.
 Automatic sync, self-healing and pruning are disabled. Automatic sync
 would apply children as soon as the root creates them, bypassing the

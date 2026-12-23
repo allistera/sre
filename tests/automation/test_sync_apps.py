@@ -41,6 +41,7 @@ class ApplicationDeploymentTest(unittest.TestCase):
             ["sync", "sre"], ["wait", "sre"],
             ["sync", "kyverno"], ["wait", "kyverno"],
             ["sync", "sample"],  # network policies only
+            ["sync", "hubble-ui"], ["wait", "hubble-ui"],
             ["sync", "monitoring"], ["wait", "monitoring"],
             ["sync", "sample"], ["wait", "sample"],
         ])
@@ -53,10 +54,11 @@ class ApplicationDeploymentTest(unittest.TestCase):
     def test_hubble_ui_waits_for_managed_relay(self, run):
         deploy("observability", self.revision, self.policies, self.alerts, self.sample)
         kubectl = ["kubectl", "-n", "gke-managed-dpv2-observability"]
-        self.assertEqual([call.args[0] for call in run.call_args_list[:4]], [
+        self.assertEqual([call.args[0] for call in run.call_args_list[:5]], [
             [*kubectl, "wait", "--for=create", "deployment/hubble-relay", "--timeout=10m"],
             [*kubectl, "rollout", "status", "deployment/hubble-relay", "--timeout=5m"],
-            [*kubectl, "apply", "--server-side", "-f", "platform/hubble-ui/ui.yaml"],
+            ["argocd", "app", "sync", "hubble-ui", "--core", "--timeout", "600"],
+            ["argocd", "app", "wait", "hubble-ui", "--core", "--sync", "--health", "--operation", "--timeout", "600"],
             [*kubectl, "rollout", "status", "deployment/hubble-ui", "--timeout=5m"],
         ])
 
@@ -98,11 +100,11 @@ class ApplicationDeploymentTest(unittest.TestCase):
         self.assertIn("--for=condition=Available", commands[commands.index(preflights[2]) - 1])
         syncs = [cmd for cmd in commands if cmd[:3] == ["argocd", "app", "sync"]]
         self.assertEqual([c[3] for c in syncs], [
-            "sre", "kyverno", "policies", "sample", "monitoring", "observability", "sample", "observability"])
+            "sre", "kyverno", "policies", "sample", "hubble-ui", "monitoring", "observability", "sample", "observability"])
         self.assertEqual(syncs[3][-2:], ["--resource", "networking.k8s.io:NetworkPolicy:*"])
-        self.assertEqual(syncs[5][-2:], ["--resource", "!monitoring.coreos.com:PrometheusRule:sample-slos"])
-        self.assertNotIn("--resource", syncs[6])
+        self.assertEqual(syncs[6][-2:], ["--resource", "!monitoring.coreos.com:PrometheusRule:sample-slos"])
         self.assertNotIn("--resource", syncs[7])
+        self.assertNotIn("--resource", syncs[8])
         self.assertIn(str(self.sample / "deployment.yaml"), preflights[3])
 
     def test_preflight_preserves_scaled_replicas(self, run):

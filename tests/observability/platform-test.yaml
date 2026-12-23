@@ -88,6 +88,21 @@ tests:
       - eval_time: 36m
         alertname: SampleSlowBurn
         exp_alerts: []
+  - name: One unavailable replica reduces availability fraction
+    interval: 1m
+    input_series:
+      - series: >-
+          up{namespace="default",job="sample",service="sample",pod="sample-a"}
+        values: '1+0x5'
+      - series: >-
+          up{namespace="default",job="sample",service="sample",pod="sample-b"}
+        values: '0+0x5'
+    promql_expr_test:
+      - expr: sre:sample_available
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0.5
   - name: A failing policy earns no points and low CPU demand is visible
     interval: 1m
     input_series:

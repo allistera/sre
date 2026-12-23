@@ -120,17 +120,14 @@ spec:
         - alert: TelemetryMissing
           expr: >-
             absent(kube_node_info) or
-            absent(sample_requests_total{service="sample"}) or
             absent(sre_application{application="sre"}) or
-            absent(sre_policy{workload="sample",resource_kind="Deployment"})
-            or absent(container_cpu_usage_seconds_total{namespace="default"})
+            absent(container_cpu_usage_seconds_total{namespace="default"})
           for: 10m
           labels:
             severity: warning
           annotations:
             summary: >-
-              Expected node, application, policy or usage telemetry is
-              missing.
+              Expected node, application or usage telemetry is missing.
         - alert: SampleIdle
           expr: >-
             sum(increase(sample_external_total[6h])) == 0 and
