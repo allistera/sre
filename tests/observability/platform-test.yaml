@@ -101,7 +101,7 @@ tests:
       - expr: sre:sample_available
         eval_time: 5m
         exp_samples:
-          - labels: '{}'
+          - labels: '{__name__="sre:sample_available"}'
             value: 0.5
   - name: A failing policy earns no points and low CPU demand is visible
     interval: 1m
